@@ -121,7 +121,7 @@ ssh_term() {  # ssh_term <port> <command...>
 }
 ssh_term 2210 /usr/bin/myssh tkcdc.taroko 22
 ssh_term 2211 /usr/bin/myssh tkadm.taroko 22100
-ssh_term 2212 /usr/bin/sshlkh lkhadm.lkh 22100
+ssh_term 2212 /usr/bin/sshlkh lkhadm.lkh 22101
 
 # Any daemon exiting stops the container so K8s restarts it
 wait -n
