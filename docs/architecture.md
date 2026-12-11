@@ -9,7 +9,7 @@
 ## 連線路徑（粗藍線）
 
 1. 使用者在 Windows 用「遠端桌面連線」（`mstsc`），或在 Mac 用 Windows App，以 **RDP** 連到叢集任一節點的 **NodePort `30389`**（Kubernetes 在每個節點上開放的固定埠號）。
-2. NodePort 屬於 namespace（Kubernetes 用來分組資源的名稱空間）`web-workspace` 的 **Service `firefox-rdp`**，它把 30389 轉到 Pod 的 **3389** 埠。你連的節點不一定是 Pod 所在的節點，Kubernetes 會自動轉送過去。
+2. NodePort 屬於 namespace（Kubernetes 用來分組資源的名稱空間）`taroko` 的 **Service `rdp-firefox`**，它把 30389 轉到 Pod 的 **3389** 埠。你連的節點不一定是 Pod 所在的節點，Kubernetes 會自動轉送過去。
 3. 連線進入 **rdp-firefox Pod**。登入後，使用者看到的就是全螢幕的 Firefox 瀏覽器。
 
 ## Pod 內部
@@ -26,16 +26,16 @@ xrdp、xrdp-sesman 或任一個 ttyd 結束時，container 就會停止，由 Ku
 | ① | **xrdp** `:3389`／**xrdp-sesman** | RDP 入口。xrdp 接收連線並顯示登入畫面；在登入畫面的 **Session** 欄選 **Xorg** 時，由 xrdp-sesman 用 PAM（Linux 的帳號密碼驗證機制）驗證帳號，再開一個新桌面（②）。選 **join10～19**（`-share` 版）時，xrdp 改以 VNC 連到 ③，PIN 由 ③ 驗證 |
 | ② | **Xorg session × N** | 每次以 Xorg 登入就開一個 session（一個獨立的桌面，有自己的 Xorg 畫面伺服器），同一帳號登入兩次也是兩個桌面；join 分享連線則加入既有桌面，不另開 session。上限為 `MAX_SESSIONS`（預設 4）。桌面裡跑 openbox（視窗管理程式）、fcitx5 新酷音（注音輸入）與**全螢幕 Firefox**。斷線後無法接回，桌面連同分頁、下載的檔案會在 2 分鐘後清除 |
 | ③ | **x0vncserver × N** `127.0.0.1:59xx` | 用 VNC（另一種遠端桌面協定）把桌面分享出去（`-share` 版）。每個桌面各一個，埠號是 59 加上桌面編號，例如桌面 10 用 5910。其他人在登入畫面選 `join<編號>`（編號就是分享者畫面上顯示的桌面編號）：輸入操作 PIN 可共同操作，輸入唯讀 PIN 只能觀看 |
-| ④ | **ttyd** `:2200` | Web 終端機（bash）。只設定一個帳號時直接進入該帳號，家目錄是暫時的，關掉分頁就刪除；設定多個帳號時先要求登入，使用該帳號的家目錄，關掉分頁後檔案還在，Pod 重建才清空 |
-| ⑤ | **ttyd** `:2210` | Web 終端機（SSH 到 tkadm）。只設定一個帳號時以同名帳號登入；設定多個帳號時先詢問要用 SSH 目標上的哪個帳號 |
+| ④ | **ttyd** `:2222` | Web 終端機（bash）。只設定一個帳號時直接進入該帳號，家目錄是暫時的，關掉分頁就刪除；設定多個帳號時先要求登入，使用該帳號的家目錄，關掉分頁後檔案還在，Pod 重建才清空 |
+| ⑤ | **ttyd** `:2210`、`:2211`、`:2212` | Web 終端機，分別 SSH 到 `tkcdc.taroko:22`、`tkadm.taroko:22100`、`lkhadm.lkh:22101`。以沒有密碼的 `webterm` 帳號執行，先詢問要用目標上的哪個帳號 |
 
 ## 其他連線
 
 - **綠線（HTTP／SSH）**
-  - 在 Firefox 開啟 `http://localhost:2200` 或 `http://localhost:2210`，分別連到 ④ 或 ⑤。
+  - Firefox 的起始頁（`/usr/share/firefox-rdp/start.html`）列出四個終端機；開啟 `http://localhost:2222` 連到 ④，`http://localhost:2210`～`2212` 連到 ⑤。
   - ttyd 只監聽 loopback（127.0.0.1，只有 Pod 裡面連得到），Pod 以外都連不到；`-O` 會檢查連向 ttyd 的 WebSocket（Web 終端機用來即時收發資料的連線）來源，拒絕來自其他網站網頁的連線。
-  - ⑤ 以 SSH 連到 namespace `taroko` 的**叢集管理 Pod tkadm**（`tkadm.taroko:22100`），在那裡用 kubectl 管理叢集。tkadm 需另外部署，本 repo 不提供。
-  - `SSH_TARGET` 預設為 `tkadm.taroko`；映像檔內建 `/etc/ssh/ssh_config.d/tkadm.conf`，連 tkadm 時會自動使用 22100 埠，不必另外指定埠號。
+  - `:2211` 以 SSH 連到 namespace `taroko` 的**叢集管理 Pod tkadm**（`tkadm.taroko:22100`），在那裡用 kubectl 管理叢集。tkcdc、tkadm、lkhadm 都需另外部署，本 repo 不提供。
+  - 映像檔內建 `/etc/ssh/ssh_config.d/tkadm.conf`，在終端機裡執行 `myssh tkadm` 不指定埠號時，也會使用 22100 埠。
 - **紫線（PIN 分享）**：① 收到 join 連線後轉給 ③，③ 驗證 PIN，再把 ② 的畫面傳給加入者。
 - **金線（帳號）**
   - Secret（Kubernetes 存放密碼等敏感資料的物件）`firefox-rdp-users-<雜湊>` 以唯讀方式掛載到 `/etc/firefox-rdp/users`，每行一個 `帳號:密碼`。
@@ -44,7 +44,7 @@ xrdp、xrdp-sesman 或任一個 ttyd 結束時，container 就會停止，由 Ku
 ## 安全邊界
 
 - 叢集外只有 NodePort `30389`（RDP）一個入口。
-- ttyd（2200、2210）與 VNC（59xx）都只監聽 Pod 內的 loopback。
+- ttyd（2210、2211、2212、2222）與 VNC（59xx）都只監聽 Pod 內的 loopback。
 - 接收 RDP 連線的 xrdp 以無權限的 `xrdp` 帳號執行；xrdp-sesman 需要驗證帳號、切換成登入者，仍以 root 執行；Xorg、Firefox 以登入者的身分執行。
 - tkadm 的 kubeconfig 留在叢集內，不必流出到用戶端。
 
@@ -52,14 +52,14 @@ xrdp、xrdp-sesman 或任一個 ttyd 結束時，container 就會停止，由 Ku
 
 `test/architecture/verify.sh` 會對已部署的叢集逐項核對本文件的說法，並標明每項對應本文件的哪一節。結果分三種：PASS（相符）、FAIL（不符）、SKIP（這個環境不適用，例如沒人登入時無法檢查桌面）。有任何 FAIL 時，腳本會以失敗結束。
 
-請在能用 kubectl 連到該叢集、也連得到節點 IP 的電腦上，從 repo 根目錄執行。腳本使用目前的 kubectl context（kubectl 現在指向的叢集），namespace 預設 `web-workspace`：
+請在能用 kubectl 連到該叢集、也連得到節點 IP 的電腦上，從 repo 根目錄執行。腳本使用目前的 kubectl context（kubectl 現在指向的叢集），namespace 預設 `taroko`：
 
 ```sh
 test/architecture/verify.sh                   # 約 10 秒
 test/architecture/verify.sh --login <帳號>     # 另外以 RDP 登入兩次，約 3 分鐘；會詢問密碼
 ```
 
-- **預設**：不改動部署。它會讀取設定與狀態，在 Pod 裡開一個 Web 終端機分頁幾秒鐘，再開一個臨時 Pod 從 Pod 外試連 3389、2200、2210，確認只有 3389 連得到。臨時 Pod 跑完就刪除。
+- **預設**：不改動部署。它會讀取設定與狀態，在 Pod 裡開一個 Web 終端機分頁幾秒鐘，再開一個臨時 Pod 從 Pod 外試連 3389、2210、2211、2212、2222，確認只有 3389 連得到。臨時 Pod 跑完就刪除。
 - **`--login`**：需要 podman（類似 Docker 的 container 工具）。腳本會用 `test/e2e/client` 的 FreeRDP（開放原始碼的 RDP 用戶端）登入兩次，核對登入時才啟動的 ②、③，關掉一次測試桌面的 Firefox 確認會自動重開，再斷線確認桌面約 2 分鐘後清除。
   - 執行期間會占用 2 個 `MAX_SESSIONS` 名額，名額不足時會略過。
   - 密碼可以事先放在環境變數 `RDP_PASSWORD`，否則會詢問。密碼經標準輸入傳給用戶端，不會出現在指令列。

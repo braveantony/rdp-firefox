@@ -44,21 +44,25 @@
 
 ## 3. Web 終端機
 
-在 Firefox 網址列輸入：
+Firefox 開啟時的起始頁有四個按鈕，按一下就開啟對應的終端機；按 Firefox 的首頁按鈕會回到起始頁。也可以直接在網址列輸入：
 
 | 網址 | 內容 |
 | --- | --- |
-| `http://localhost:2200` | bash 終端機。只有一個帳號時直接以該帳號進入；有多個帳號時先出現 `login:`，輸入自己的帳號密碼 |
-| `http://localhost:2210` | 直接 SSH 到 `tkadm.taroko`（22100 埠，以 `myssh` 連線）。只有一個帳號時以該帳號登入；有多個帳號時先問「tkadm.taroko 的帳號:」，輸入你在 tkadm 上的帳號 |
+| `http://localhost:2210` | SSH 到 `tkcdc.taroko`（22 埠） |
+| `http://localhost:2211` | SSH 到 `tkadm.taroko`（22100 埠） |
+| `http://localhost:2212` | SSH 到 `lkhadm.lkh`（22101 埠） |
+| `http://localhost:2222` | bash 終端機。只有一個帳號時直接以該帳號進入；有多個帳號時先出現 `login:`，輸入自己的帳號密碼 |
 
-- 每開一個分頁就是一個獨立的終端機，有自己的暫存家目錄，關掉分頁就刪除。例外是有多個帳號時的 `localhost:2200`：它用的是該帳號的家目錄，同一帳號開的多個分頁共用，關掉分頁後檔案還在，Pod 重建才清空。
+- SSH 終端機會先問「請輸入登入帳號 (Username):」，輸入你在那台主機上的帳號。帳號只能用英數字、`_`、`.`、`-`。
+- 在 bash 終端機裡也能自己連：`myssh <主機> [埠號]`，例如 `myssh tkadm.taroko 22100`；`sshlkh` 和 `myssh` 相同。
+- 每開一個分頁就是一個獨立的終端機，有自己的暫存家目錄，關掉分頁就刪除。例外是有多個帳號時的 `localhost:2222`：它用的是該帳號的家目錄，同一帳號開的多個分頁共用，關掉分頁後檔案還在，Pod 重建才清空。
 - 終端機只能在遠端桌面裡的 Firefox 開啟，從你自己電腦的瀏覽器連不到。
 - 有些組合鍵會先被 Firefox 攔截，例如 `Ctrl+W` 會關掉分頁。在 nano 裡可以改用功能鍵：`F2` 離開、`F3` 存檔、`F1` 說明。
 - 滑鼠滾輪可以往回看 10000 行輸出。
 - **貼上**請按 `Ctrl+Shift+V` 或 `Shift+Insert`（Mac 上是 `Control+Shift+V`）。`Ctrl+V`（Mac 的 `Cmd+V`）在終端機裡會被當成控制字元，不會貼上。
 - 輸入中文的方式和 Firefox 一樣：單獨按一下左 `Shift` 切換注音。
 
-![localhost:2200 終端機](images/04-terminal.png)
+![Web 終端機（舊版截圖，當時是 localhost:2200）](images/04-terminal.png)
 
 ## 4. 多人同時使用
 

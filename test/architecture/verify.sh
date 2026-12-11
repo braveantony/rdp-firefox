@@ -7,7 +7,7 @@
 #
 # Default: does not change the deployment. Reads settings and state, opens one Web
 # terminal tab for a few seconds, and starts one short-lived Pod (deleted afterwards)
-# that tries ports 3389, 2200 and 2210 from outside the rdp-firefox Pod.
+# that tries ports 3389, 2210, 2211, 2212 and 2222 from outside the rdp-firefox Pod.
 #   --login USER   also log in over RDP twice as USER with the test client from
 #                  test/e2e/client (needs podman), check what starts at login, then
 #                  disconnect and check that both desktops are removed after 2 minutes
@@ -19,7 +19,7 @@
 #
 # Needs kubectl, and a connection from this computer to the nodes (NodePort 30389).
 # Settings (environment variables):
-#   NAMESPACE     namespace of the deployment (default web-workspace)
+#   NAMESPACE     namespace of the deployment (default taroko)
 #   RDP_HOST      host:port the --login client connects to (default: first node, port 30389)
 #   RDP_PASSWORD  password for --login (default: ask)
 # Prints PASS, FAIL or SKIP (does not apply here) per check; exits 1 if any check fails.
@@ -29,7 +29,7 @@ set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=$root/test/architecture/out
 doc=$root/docs/architecture.md
-ns=${NAMESPACE:-web-workspace}
+ns=${NAMESPACE:-taroko}
 client=localhost/rdp-firefox-e2e-client:latest
 # Unique per run, so two runs (or test/e2e) never touch each other's Pods, containers
 # or X displays
@@ -148,16 +148,16 @@ node_ips=$(kubectl get nodes -o jsonpath='{.items[*].status.addresses[?(@.type==
 ps_all=$(pstree)
 
 say "architecture.md: 連線路徑"
-eq "Service firefox-rdp is a NodePort: 30389 -> port 3389 -> container port rdp" \
-  "$(k get svc firefox-rdp -o jsonpath='{.spec.type} {.spec.ports[*].nodePort} {.spec.ports[*].port} {.spec.ports[*].targetPort}')" \
+eq "Service rdp-firefox is a NodePort: 30389 -> port 3389 -> container port rdp" \
+  "$(k get svc rdp-firefox -o jsonpath='{.spec.type} {.spec.ports[*].nodePort} {.spec.ports[*].port} {.spec.ports[*].targetPort}')" \
   "NodePort 30389 3389 rdp"
 eq "container port rdp is 3389" \
   "$(podjp '{.spec.containers[0].ports[?(@.name=="rdp")].containerPort}')" 3389
 eq "the Service sends connections to this Pod, which is ready" \
-  "$(k get endpointslice -l kubernetes.io/service-name=firefox-rdp -o jsonpath='{range .items[*].endpoints[*]}{.addresses[*]} {.conditions.ready}{end}')" \
+  "$(k get endpointslice -l kubernetes.io/service-name=rdp-firefox -o jsonpath='{range .items[*].endpoints[*]}{.addresses[*]} {.conditions.ready}{end}')" \
   "$(podjp '{.status.podIP}') true"
 eq "any node forwards to the Pod, even one it does not run on (externalTrafficPolicy=Cluster)" \
-  "$(k get svc firefox-rdp -o jsonpath='{.spec.externalTrafficPolicy}')" Cluster
+  "$(k get svc rdp-firefox -o jsonpath='{.spec.externalTrafficPolicy}')" Cluster
 for ip in $node_ips; do
   ok "NodePort 30389 answers on node $ip" timeout 3 bash -c "exec 3<>/dev/tcp/$ip/30389"
 done
@@ -176,16 +176,12 @@ sesman=$(field 1 "$(proc "$ps_all" "$ep" '^xrdp-sesman ')")
 names=$(kx sh -c "grep -vE '^[[:space:]]*(#|\$)' /etc/firefox-rdp/users | cut -d: -f1")
 set -- $names
 naccounts=$#
-target=$(podjp '{.spec.containers[0].env[?(@.name=="SSH_TARGET")].value}')
-target=${target:-tkadm.taroko}
-t_re=${target//./[.]}
+target=tkadm.taroko
 if [ "$naccounts" -eq 1 ]; then
-  bash_re=' -p 2200 /opt/desktop/term[.]sh bash -l$'   bash_user=$1
-  ssh_re=" -p 2210 .*/opt/desktop/term[.]sh /usr/bin/myssh $t_re\$" ssh_user=$1
+  bash_re=' -p 2222 /opt/desktop/term[.]sh bash -l$'   bash_user=$1
   mode="one account ($1)"
 else
-  bash_re=' -p 2200 login$'   bash_user=root
-  ssh_re=" -p 2210 .*/opt/desktop/term[.]sh /opt/desktop/ssh-login[.]sh $t_re\$" ssh_user=webterm
+  bash_re=' -p 2222 login$'   bash_user=root
   mode="$naccounts accounts"
 fi
 # daemon <label> <regex> <user>: started by entrypoint.sh, running as user
@@ -196,8 +192,10 @@ daemon() {
 }
 daemon "① xrdp-sesman" '^xrdp-sesman ' root
 daemon "① xrdp" '^xrdp --nodaemon' xrdp
-daemon "④ ttyd :2200 ($mode)" "^ttyd -W -O -i lo .*$bash_re" "$bash_user"
-daemon "⑤ ttyd :2210 ($mode)" "^ttyd -W -O -i lo .*$ssh_re" "$ssh_user"
+daemon "④ ttyd :2222 ($mode)" "^ttyd -W -O -i lo .*$bash_re" "$bash_user"
+daemon "⑤ ttyd :2210" '^ttyd -W -O -i lo .* -p 2210 /opt/desktop/term[.]sh /usr/bin/myssh tkcdc[.]taroko 22$' webterm
+daemon "⑤ ttyd :2211" '^ttyd -W -O -i lo .* -p 2211 /opt/desktop/term[.]sh /usr/bin/myssh tkadm[.]taroko 22100$' webterm
+daemon "⑤ ttyd :2212" '^ttyd -W -O -i lo .* -p 2212 /opt/desktop/term[.]sh /usr/bin/sshlkh lkhadm[.]lkh 22101$' webterm
 
 ini=$(kx grep -E '^(MaxSessions|Policy|KillDisconnected|DisconnectedTimeLimit)=' /etc/xrdp/sesman.ini)
 val() { sed -n "s/^$1=//p" <<<"$ini"; }
@@ -217,7 +215,7 @@ done
 eq "① join10..join19 connect over VNC to ③ on 127.0.0.1:5910..5919" "${wrong# }" ""
 
 if [ "$naccounts" -eq 1 ]; then
-  read -r h open gone <<<"$(tab_home 2200)"
+  read -r h open gone <<<"$(tab_home 2222)"
   ok "④ a terminal tab gets a throwaway HOME ($h), deleted when the tab closes" \
     test "$open $gone" = "yes yes"
 else
@@ -227,25 +225,21 @@ else
 fi
 
 say "architecture.md: 其他連線"
-for p in 2200 2210; do
+for p in 2210 2211 2212 2222; do
   ok "ttyd :$p listens on loopback only" loop_listen $p
   eq "ttyd :$p accepts a WebSocket from http://localhost:$p" \
     "$(ws $p "http://localhost:$p")" "HTTP/1.1 101 Switching Protocols"
   eq "ttyd :$p closes a WebSocket from another site without answering (-O)" \
     "$(ws $p http://evil.example)" ""
 done
-if [[ $target =~ ^tkadm(\.taroko(\.svc(\..*)?)?)?$ ]]; then
-  eq "⑤ ssh to $target uses port 22100 (tkadm.conf)" \
-    "$(kx ssh -G "$target" 2>/dev/null | sed -n 's/^port //p')" 22100
-  eq "tkadm.conf is readable by every account (644)" \
-    "$(kx stat -c %a /etc/ssh/ssh_config.d/tkadm.conf)" 644
-  if kx nc -z -w 3 "$target" 22100 >/dev/null 2>&1; then
-    pass "⑤ tkadm answers on $target:22100"
-  else
-    skip "⑤ $target:22100 does not answer (tkadm is deployed separately)"
-  fi
+eq "ssh to $target without a port uses 22100 (tkadm.conf)" \
+  "$(kx ssh -G "$target" 2>/dev/null | sed -n 's/^port //p')" 22100
+eq "tkadm.conf is readable by every account (644)" \
+  "$(kx stat -c %a /etc/ssh/ssh_config.d/tkadm.conf)" 644
+if kx nc -z -w 3 "$target" 22100 >/dev/null 2>&1; then
+  pass "⑤ tkadm answers on $target:22100"
 else
-  skip "⑤ SSH_TARGET is $target, not tkadm: the port 22100 checks do not apply"
+  skip "⑤ $target:22100 does not answer (tkadm is deployed separately)"
 fi
 vol=$(podjp '{.spec.containers[0].volumeMounts[?(@.mountPath=="/etc/firefox-rdp")].name}')
 secret=$(podjp "{.spec.volumes[?(@.name==\"$vol\")].secret.secretName}")
@@ -262,7 +256,7 @@ done
 say "architecture.md: 安全邊界"
 eq "no other Service in $ns selects the Pod" \
   "$(k get svc -o jsonpath='{range .items[?(@.spec.selector.app=="firefox-rdp")]}{.metadata.name} {.spec.type} {.spec.ports[*].nodePort};{end}')" \
-  "firefox-rdp NodePort 30389;"
+  "rdp-firefox NodePort 30389;"
 eq "no hostNetwork or hostPort" \
   "$(podjp '{.spec.hostNetwork}{.spec.containers[*].ports[*].hostPort}' | sed 's/^false//')" ""
 eq "everything but 3389 listens on loopback only" \
@@ -278,7 +272,7 @@ pod_ip=$(podjp '{.status.podIP}')
 reach() { [ "$probe_ok" = 1 ] && k exec "$probe" -- nc -z -w 3 "$pod_ip" "$1"; }
 unreachable() { [ "$probe_ok" = 1 ] && ! reach "$1"; }
 ok "another Pod reaches 3389 (control for the next checks)" reach 3389
-for p in 2200 2210; do
+for p in 2210 2211 2212 2222; do
   ok "another Pod cannot reach ttyd :$p" unreachable $p
 done
 

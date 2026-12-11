@@ -7,11 +7,11 @@
 ### Kubernetes 叢集
 
 - kubectl（內建 Kustomize，一種組合 YAML 設定的工具，`kubectl apply -k` 就是用它）、curl、bash
-- kubeconfig（kubectl 連線叢集用的設定檔，通常在 `~/.kube/config`），且有權限建立 Namespace、Deployment、Service、Secret
+- kubeconfig（kubectl 連線叢集用的設定檔，通常在 `~/.kube/config`），且有權限在 namespace `taroko` 建立 Deployment、Service、Secret（`taroko` 不存在時，快速開始會建立它，需要建立 Namespace 的權限）
 - 節點能連到 `ghcr.io` 下載映像檔（約 1 GB）；無法上網的叢集請改用私有 registry（存放映像檔的伺服器，需先把映像檔推進去，見[更換映像檔](#更換映像檔)）
 - 資源：Pod 需求 1 CPU／2 GiB，上限 4 CPU／4 GiB
 - NodePort `30389` 未被占用，且用戶端連得到節點的 TCP 30389 埠（防火牆要放行）
-- `localhost:2210` 預設連到 namespace `taroko` 的叢集管理 Pod tkadm（裡面已備好 kubectl 與 kubeconfig）。tkadm 需另外部署，本 repo 不提供；沒有 tkadm 時 2210 無法使用，可用環境變數 `SSH_TARGET` 改連其他主機（見 [README 的「Configuration」](../README.md#configuration)）
+- SSH 終端機連到 `tkcdc.taroko:22`（`localhost:2210`）、叢集管理 Pod `tkadm.taroko:22100`（`localhost:2211`，裡面已備好 kubectl 與 kubeconfig）和 `lkhadm.lkh:22101`（`localhost:2212`）。這些主機需另外部署，本 repo 不提供；沒有時對應的終端機無法連線
 
 ### 遠端桌面用戶端
 
@@ -26,7 +26,7 @@
 curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/install.sh | bash
 ```
 
-腳本用目前的 kubeconfig 部署到 namespace `web-workspace`（Kubernetes 裡用來分組資源的名稱空間），等 Pod 啟動完成（第一次要下載約 1 GB），最後印出每個節點的連線位址。用遠端桌面連線到 `<節點 IP>:30389`，帳號 `bigred`、密碼 `bigred`。
+腳本用目前的 kubeconfig 部署到 namespace `taroko`（Kubernetes 裡用來分組資源的名稱空間，沒有就建立），等 Pod 啟動完成（第一次要下載約 1 GB），最後印出每個節點的連線位址。用遠端桌面連線到 `<節點 IP>:30389`，帳號 `bigred`、密碼 `bigred`。
 
 節點 IP 也可以用 `kubectl get nodes -o wide` 的 INTERNAL-IP 欄查看，連任一節點都可以；雲端叢集要用用戶端連得到的 IP。
 
@@ -41,8 +41,9 @@ curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/instal
 git clone https://github.com/braveantony/rdp-firefox.git
 cd rdp-firefox
 vi manifests/multi-user/users.txt   # 用你熟悉的文字編輯器修改帳號清單，這裡以 vi 為例
+kubectl create namespace taroko     # 已經有就跳過
 kubectl apply -k manifests/multi-user
-kubectl -n web-workspace rollout status deploy/firefox-rdp   # 等待 Pod 啟動完成（第一次要下載約 1 GB）
+kubectl -n taroko rollout status deploy/firefox-rdp   # 等待 Pod 啟動完成（第一次要下載約 1 GB）
 ```
 
 `users.txt` 一行一個 `帳號:密碼`，`#` 開頭為註解：
@@ -52,9 +53,9 @@ alice:Alice-pw
 bob:Bob-pw
 ```
 
-- 帳號規則：小寫英文字母或 `_` 開頭，可用小寫英數字、`_`、`-`，最長 32 字元，不可為 `root`、`xrdp`、`webterm`；密碼不可空白，可以包含冒號。不符規則時 Pod 會啟動失敗，原因可用 `kubectl -n web-workspace logs deploy/firefox-rdp` 查看。
+- 帳號規則：小寫英文字母或 `_` 開頭，可用小寫英數字、`_`、`-`，最長 32 字元，不可為 `root`、`xrdp`、`webterm`；密碼不可空白，可以包含冒號。不符規則時 Pod 會啟動失敗，原因可用 `kubectl -n taroko logs deploy/firefox-rdp` 查看。
 - 修改 `users.txt` 後再 `kubectl apply -k manifests/multi-user` 即可：Secret 名稱帶內容雜湊（`firefox-rdp-users-<雜湊>`），名單有變就會自動重建 Pod。所有桌面都在同一個 Pod 裡，重建時所有使用中的連線都會中斷。
-- 每個帳號各有自己的桌面與家目錄；設定多個帳號時，`localhost:2200` 會先要求登入，`localhost:2210` 會先詢問 SSH 目標上的帳號。
+- 每個帳號各有自己的桌面與家目錄；設定多個帳號時，`localhost:2222` 會先要求登入。SSH 終端機（`localhost:2210`～`2212`）不論幾個帳號，都會先詢問 SSH 目標上的帳號。
 - 已用快速開始安裝過也沒關係，直接 apply 即會改用新的名單；之後不要再執行 `install.sh`，否則帳號會還原成只有 bigred/bigred 一組。
 - `users.txt` 含明文密碼，請勿提交到公開的 repo；可改用 SOPS、Sealed Secrets 等工具管理。
 
@@ -71,8 +72,19 @@ bob:Bob-pw
 
 ## 移除
 
+用 Kustomize 部署的，在 repo 目錄執行：
+
 ```bash
-kubectl delete namespace web-workspace
+kubectl delete -k manifests/multi-user
 ```
 
-這會刪除 namespace `web-workspace` 裡的所有資源，包含帳號 Secret。
+用快速開始安裝的：
+
+```bash
+kubectl -n taroko delete deploy/firefox-rdp svc/rdp-firefox
+kubectl -n taroko delete secret -l app.kubernetes.io/part-of=rdp-firefox
+```
+
+兩種都只刪除 rdp-firefox 自己的 Deployment、Service 和帳號 Secret。namespace `taroko` 還放著其他服務（例如 tkadm），**不要刪除 namespace**。
+
+從 namespace `web-workspace` 的舊版升級時，先用舊版的方式移除（`kubectl delete namespace web-workspace`），否則舊的 Service 占著 NodePort `30389`，新版的 Service 建不起來。

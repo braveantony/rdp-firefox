@@ -2,7 +2,7 @@
 
 rdp-firefox 讓你用 Windows 內建的遠端桌面（RDP）登入 Kubernetes 叢集裡的桌面，直接使用叢集內的服務。它有兩種模式：
 
-- **工作區模式**：登入後是三張卡片，按一下就開啟 tkadm（叢集內的管理 Pod，用來執行 kubectl）、VSCodium（開源版的 VS Code）或 JupyterLab（瀏覽器裡的筆記本環境）。
+- **工作區模式**：登入後是卡片，按一下就開啟 Firefox、VSCodium（開源版的 VS Code）或 JupyterLab（瀏覽器裡的筆記本環境）。VSCodium 和 JupyterLab 可以只部署其中一個，或都不部署。
 - **kiosk 模式**：登入後是全螢幕的 Firefox，裡面可以開 Web 終端機。多人可以同時使用，每人各有獨立的桌面，也能把桌面分享給別人看或一起操作。
 
 適合不想把叢集內的 Web 服務對外開放、也不想把 kubeconfig（kubectl 連線叢集用的設定檔）帶出叢集，又要讓幾個人方便使用的情境。
@@ -11,10 +11,10 @@ rdp-firefox 讓你用 Windows 內建的遠端桌面（RDP）登入 Kubernetes �
 
 - **桌面就在叢集裡**：登入後直接存取叢集內的服務，只需要開放一個 NodePort（Kubernetes 在每個節點上開放的固定埠號）`30389`，不用另外安裝負載平衡器（例如 MetalLB、kube-vip）。
   - **Web**：Firefox 以 `http://<service>.<namespace>` 開啟叢集內的 Web 應用，例如 `http://grafana.monitoring`。namespace 是叢集裡用來分隔資源的空間。
-  - **CLI**：`localhost:2210` 以 SSH 連到 tkadm 操作 Kubernetes，kubeconfig 不必離開叢集。
+  - **CLI**：Firefox 的起始頁列出四個 Web 終端機：`localhost:2210`、`2211`、`2212` 分別以 SSH 連到 tkcdc、tkadm（叢集內的管理 Pod，用來執行 kubectl）、lkhadm，`localhost:2222` 是本機 bash。kubeconfig 不必離開叢集。
 - **Windows 不必安裝用戶端**：用內建的「遠端桌面連線」就能登入；macOS 用 Windows App。
 - **一行指令部署到 Kubernetes**：兩種模式都只要一行指令，不需要叢集提供儲存空間（PersistentVolume、StorageClass）。
-- **一個桌面、三個工具**（工作區模式）：tkadm、VSCodium、JupyterLab 共用一次登入，不必分別連三個遠端桌面；斷線 8 小時內重新連線，會接回原本的桌面。
+- **一個桌面、三個工具**（工作區模式）：Firefox、VSCodium、JupyterLab 共用一次登入，不必分別連三個遠端桌面；斷線 8 小時內重新連線，會接回原本的桌面。
 - **多人同時使用、各有桌面**（kiosk 模式）：多個帳號、甚至同一個帳號都能多人同時登入，每次登入都有自己的桌面、瀏覽器與下載目錄。
 - **桌面內可以輸入中文**：內建新酷音（注音），按左 `Shift` 切換中英；也能貼上本機複製的文字。
 - **用 PIN 分享桌面**（kiosk 模式）：把操作 PIN 或唯讀 PIN 告訴對方，對方就能一起操作或只能看。一行指令安裝的映像檔已經內建這個功能，用法見[使用手冊](docs/user-guide.md#5-分享你的桌面)。
@@ -24,7 +24,7 @@ rdp-firefox 讓你用 Windows 內建的遠端桌面（RDP）登入 Kubernetes �
 先準備好：
 
 - 執行指令的電腦上要有 `kubectl`。工作區模式還要有 `git`（`kubectl` 會用它把這個 repo 抓下來），kiosk 模式還要有 `curl` 和 `bash`。
-- `kubectl` 已經連上叢集，而且有權限建立 Namespace、Deployment、Service、Secret。執行 `kubectl get nodes` 列得出節點（叢集裡的機器），就表示已經連上。
+- `kubectl` 已經連上叢集，而且有權限在 namespace `taroko` 建立 Deployment、Service、Secret。執行 `kubectl get nodes` 列得出節點（叢集裡的機器），就表示已經連上。
 - 節點要能連到 `ghcr.io` 下載映像檔。映像檔是公開的，不需要帳號密碼。
 - 有一個節點放得下整個 Pod（Kubernetes 執行 container 的最小單位）：工作區模式要求 0.8 核心、2 GiB 記憶體，kiosk 模式要求 1 核心、2 GiB。
 - NodePort `30389` 沒有被占用，而且你的電腦連得到節點的 TCP 30389 埠。
@@ -34,7 +34,13 @@ rdp-firefox 讓你用 Windows 內建的遠端桌面（RDP）登入 Kubernetes �
 
 兩種模式用同一個 NodePort，**同一個叢集只能裝其中一種**。
 
-### 工作區模式（tkadm、VSCodium、JupyterLab）
+### 工作區模式（Firefox、VSCodium、JupyterLab）
+
+部署到 namespace `taroko`。`taroko` 還沒有時先建立（已經有就跳過）：
+
+```bash
+kubectl create namespace taroko
+```
 
 一行指令部署：
 
@@ -42,19 +48,19 @@ rdp-firefox 讓你用 Windows 內建的遠端桌面（RDP）登入 Kubernetes �
 kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=main"
 ```
 
-這會建立 `web-workspace` 這個 namespace，以及裡面存放帳號密碼的 Secret、NodePort Service，和一個有三個 container 的 Deployment（負責建立 Pod 並讓它持續執行）。
+這會在 `taroko` 建立存放帳號密碼的 Secret、NodePort Service `rdp-firefox`，和一個有三個 container 的 Deployment（負責建立 Pod 並讓它持續執行）。只要 VSCodium 或 JupyterLab 其中一個時，見 [docs/workspace-mode.md 的「選擇要部署的工具」](docs/workspace-mode.md#選擇要部署的工具)。
 
 等 Pod 變成 `3/3 Running` 就可以連線。第一次要下載三個映像檔，需要幾分鐘；看到 `3/3 Running` 後按 `Ctrl+C` 離開：
 
 ```bash
-kubectl -n web-workspace get pod -w
+kubectl -n taroko get pod -w
 ```
 
 用遠端桌面連線到 `<節點 IP>:30389`，帳號 `bigred`、密碼 `bigred`。節點 IP 用 `kubectl get nodes -o wide` 查，看 `INTERNAL-IP` 欄，任一個節點都可以。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是三張卡片：
 
 ![登入後的三張卡片](docs/images/workspace-01-home.png)
 
-tkadm 要另外部署，本 repo 不提供，見 [Known Limitations](#known-limitations)。
+（截圖是舊版，第一張卡片現在是 Firefox。）SSH 終端機連的主機要另外部署，本 repo 不提供，見 [Known Limitations](#known-limitations)。
 
 卡片和工具列怎麼用、修改帳號密碼、給多人同時使用、在 Pod 重建後保留家目錄的檔案，以及移除部署的步驟，都在 [docs/workspace-mode.md](docs/workspace-mode.md)。
 
@@ -66,7 +72,7 @@ tkadm 要另外部署，本 repo 不提供，見 [Known Limitations](#known-limi
 curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/install.sh | bash
 ```
 
-腳本會部署到 namespace `web-workspace`，完成後印出每個節點的連線位址。用遠端桌面連線到 `<節點 IP>:30389`，帳號 `bigred`、密碼 `bigred`。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是全螢幕的 Firefox：
+腳本會部署到 namespace `taroko`（沒有就建立），完成後印出每個節點的連線位址。用遠端桌面連線到 `<節點 IP>:30389`，帳號 `bigred`、密碼 `bigred`。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是全螢幕的 Firefox：
 
 ![全螢幕的 Firefox](docs/images/03-firefox.png)
 
@@ -84,7 +90,6 @@ curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/instal
 | `MAX_SESSIONS` | `4` | 可同時存在的桌面數上限；加入別人桌面的連線不占名額。只能分享編號 10～19 的桌面，設超過 10 時，多出來的桌面無法分享 |
 | `RDP_MODE` | `kiosk` | `kiosk`：登入後是全螢幕的 Firefox；`workspace`：[工作區模式](docs/workspace-mode.md) |
 | `DISCONNECTED_TIMEOUT` | `28800` | 只在工作區模式有效：斷線後桌面保留的秒數 |
-| `SSH_TARGET` | `tkadm.taroko` | `localhost:2210` 終端機的 SSH 目標。連 `tkadm.taroko` 時自動使用 22100 埠（`/etc/ssh/ssh_config.d/tkadm.conf`）；其他主機要指定埠號時寫成 `ssh://<主機>:<埠>` |
 
 在 Kubernetes 上怎麼改帳號和映像檔，kiosk 模式見 [docs/install.md](docs/install.md)，工作區模式見 [docs/workspace-mode.md](docs/workspace-mode.md)。各版本映像檔的差異見 [docs/versions.md](docs/versions.md)。
 
@@ -96,11 +101,20 @@ curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/instal
 
 **連線。** 使用者以 RDP 連到任一節點的 NodePort `30389`，Service 把連線轉到 Pod 的 3389 埠，由 Pod 裡的 xrdp（Linux 上的 RDP 伺服器）接手。帳號密碼通過驗證後，xrdp-sesman 啟動桌面：kiosk 模式每條連線一個，工作區模式每個帳號一個。桌面裡的程式都在叢集內執行，所以能直接連到叢集內的服務。
 
-**工作區模式。** 一個 Pod 裡有三個 container，各用自己的映像檔：`desktop`（rdp-firefox）負責 xrdp、桌面、卡片與工具列，`vscode`（rdp-vscode）執行 VSCodium，`jupyter`（rdp-jupyter）執行 JupyterLab。按下 VSCodium 或 JupyterLab 的卡片時，桌面透過 unix socket（同一台機器上的程式互相通訊用的檔案）通知對應的 container，由它以登入者的身分啟動程式，視窗直接畫在桌面上。tkadm 則是 `desktop` 自己開的 Firefox 視窗，裡面是連到 tkadm 的 Web 終端機。斷線後桌面和裡面的工具會保留 8 小時，重新連線就接回原本的桌面。
+**工作區模式。** 一個 Pod 裡最多三個 container，各用自己的映像檔：`desktop`（rdp-firefox）負責 xrdp、Firefox、桌面、卡片與工具列，`vscode`（rdp-vscode）執行 VSCodium，`jupyter`（rdp-jupyter）執行 JupyterLab。按下 VSCodium 或 JupyterLab 的卡片時，桌面透過 unix socket（同一台機器上的程式互相通訊用的檔案）通知對應的 container，由它以登入者的身分啟動程式，視窗直接畫在桌面上。沒有部署的 container 不會有卡片。Firefox 則是 `desktop` 自己開的視窗，起始頁列出四個 Web 終端機。斷線後桌面和裡面的工具會保留 8 小時，重新連線就接回原本的桌面。
 
-**kiosk 模式。** Pod 只有 `desktop` 一個 container。每條連線登入後，都會拿到一個全新的桌面和全螢幕的 Firefox；斷線 2 分鐘後桌面就關閉。Web 終端機（`localhost:2200`、`localhost:2210`）和分享桌面用的連線都只在 Pod 內部開放，從叢集外連不到。
+**kiosk 模式。** Pod 只有 `desktop` 一個 container。每條連線登入後，都會拿到一個全新的桌面和全螢幕的 Firefox；斷線 2 分鐘後桌面就關閉。Web 終端機（`localhost:2210`～`2212`、`localhost:2222`）和分享桌面用的連線都只在 Pod 內部開放，從叢集外連不到。
 
-**Web 終端機。** 兩種模式都有。`localhost:2200` 是 bash，`localhost:2210` 以 SSH 連到 `SSH_TARGET`（預設是 tkadm），所以 kubeconfig 留在 tkadm 裡，不必帶到用戶端。
+**Web 終端機。** 兩種模式都有，Firefox 的起始頁（`/usr/share/firefox-rdp/start.html`，也是首頁按鈕的頁面）列出全部四個：
+
+| 網址 | 內容 |
+| --- | --- |
+| `localhost:2210` | `myssh tkcdc.taroko 22` |
+| `localhost:2211` | `myssh tkadm.taroko 22100` |
+| `localhost:2212` | `sshlkh lkhadm.lkh 22101` |
+| `localhost:2222` | bash。只有一個帳號時直接以該帳號進入；有多個帳號時先出現 `login:` |
+
+SSH 終端機會先問「請輸入登入帳號 (Username):」，帳號只接受英數字、`_`、`.`、`-`。kubeconfig 留在 tkadm 裡，不必帶到用戶端。
 
 工作區模式的細節見 [docs/workspace-mode.md](docs/workspace-mode.md)。kiosk 模式的架構圖、各個 process（執行中的程式）的職責與安全邊界，見 [docs/architecture.md](docs/architecture.md)。
 
@@ -108,7 +122,7 @@ curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/instal
 
 ## Known Limitations
 
-- **兩種模式不能裝在同一個叢集。** kiosk 模式和工作區模式都用 NodePort `30389`，也都裝在 namespace `web-workspace`。
+- **兩種模式不能裝在同一個叢集。** kiosk 模式和工作區模式都用 NodePort `30389` 和 Service 名稱 `rdp-firefox`，也都裝在 namespace `taroko`。
 - **預設的帳號密碼是公開的。** 兩種模式的一行指令都建立 `bigred`／`bigred`，只適合測試；正式使用前請換成自己的帳號密碼。
 - **所有桌面都在同一個 Pod 裡。** 升級、修改帳號或節點故障讓 Pod 重建時，所有使用中的連線都會中斷。
 - **同時最多 4 個桌面。** 所有帳號合計，用 `MAX_SESSIONS` 調整。斷線後還沒關閉的桌面也算在內：kiosk 模式保留 2 分鐘，工作區模式預設保留 8 小時。
@@ -119,7 +133,7 @@ curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/instal
 - **工作區模式不能分享桌面。** 登入畫面的 Session 選單仍會列出 `join10`～`join19`，但選了會連線失敗。
 - **工作區模式的帳號之間只有檔案權限的隔離。** 其他帳號讀不到你的家目錄，但任何帳號都能開啟全部的工具，沒有依帳號限制的功能。
 - **加入別人的桌面時，畫面大小固定與分享者相同。** 視窗無法放大到全螢幕；需要時在遠端桌面連線的標題列按右鍵，勾選「智慧型調整大小」（Smart sizing），畫面就會跟著視窗縮放。
-- **tkadm 要另外部署。** 沒有 tkadm 時，`localhost:2210` 和工作區模式的 tkadm 視窗連不上，VSCodium 也連不到 tkadm；VSCodium 和 JupyterLab 本身仍可開啟。可以用 `SSH_TARGET` 改連其他主機。
+- **SSH 終端機的主機要另外部署。** tkcdc、tkadm、lkhadm 都不在本 repo；連不到時對應的終端機會顯示連線失敗，VSCodium 也連不到 tkadm。其他功能照常可用。主機與埠號寫在 `entrypoint.sh`，要換主機得重建映像檔。
 - **映像檔只提供 `linux/amd64`。**
 
 ## License

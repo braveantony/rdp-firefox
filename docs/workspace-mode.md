@@ -4,9 +4,11 @@
 
 ## 一句話
 
-登入一個遠端桌面，就能開啟 tkadm、VSCodium、JupyterLab 三個工具；整個 Pod 只有一套 xrdp。
+登入一個遠端桌面，就能開啟 Firefox、VSCodium、JupyterLab 三個工具；整個 Pod 只有一套 xrdp。VSCodium 和 JupyterLab 可以只部署其中一個，或都不部署。
 
 ![登入後的三張卡片](images/workspace-01-home.png)
+
+（截圖是舊版，第一張卡片現在是 Firefox。）
 
 ## 什麼時候用
 
@@ -17,16 +19,16 @@
 | | kiosk 模式（預設） | 工作區模式 |
 | --- | --- | --- |
 | 設定 | 不設定，或 `RDP_MODE=kiosk` | `RDP_MODE=workspace` |
-| 登入後看到 | 全螢幕的 Firefox | 三張卡片：tkadm、VSCodium、JupyterLab |
+| 登入後看到 | 全螢幕的 Firefox | 卡片：Firefox，加上有部署的 VSCodium、JupyterLab |
 | 桌面 | 每條連線一個，斷線 2 分鐘後關閉 | 每個帳號一個，重新連線會接回原本的桌面 |
 | home | 每條連線一個暫時的 home | 帳號自己的 `/home/<帳號>`，斷線、重新連線後檔案都還在；Pod 重建才會清空，見[保留 home 的檔案](#保留-home-的檔案) |
 | 分享桌面（`-share` 版） | 可以 | 不啟用，見[限制](#限制) |
 
 ## 怎麼用
 
-1. 用遠端桌面連線登入，畫面上是三張卡片。
+1. 用遠端桌面連線登入，畫面上是卡片，每個有部署的工具一張。
 2. 按一張卡片，工具開啟後畫面底部會出現工具列。
-3. 工具列上有四個工具（多了 Firefox）。按一下：還沒開的會啟動，已經開的會切換過去。
+3. 工具列上的工具和卡片相同。按一下：還沒開的會啟動，已經開的會切換過去。
 4. 工具列上的字表示狀態：
 
    | 樣子 | 意思 |
@@ -41,19 +43,21 @@
 
 ![開啟 VSCodium 後的工具列](images/workspace-02-toolbar.png)
 
-tkadm 視窗是一個 Firefox，開啟 `localhost:2210` 的 Web 終端機（以 SSH 連到 `SSH_TARGET`）。JupyterLab 第一次開啟大約需要半分鐘。
+Firefox 開啟時是起始頁，上面有四個按鈕，對應四個 Web 終端機：`localhost:2210`（SSH 到 tkcdc）、`2211`（SSH 到 tkadm）、`2212`（SSH 到 lkhadm）、`2222`（本機 bash）。按 Firefox 的首頁按鈕也會回到這一頁。JupyterLab 第一次開啟大約需要半分鐘。
 
 ## 怎麼運作
 
 ![工作區模式的架構](architecture/workspace-architecture.png)
 
-圖上的編號對應右側的步驟。一個 Pod 裡有三個 container，各用自己的映像檔：
+圖上的編號對應右側的步驟（圖還是舊版：tkadm 卡片現在是 Firefox 卡片，終端機現在有四個）。一個 Pod 裡最多三個 container，各用自己的映像檔：
 
 | container | 映像檔 | 模式 | 做什麼 |
 | --- | --- | --- | --- |
-| `desktop` | rdp-firefox | `RDP_MODE=workspace` | xrdp、桌面、卡片與工具列、tkadm 與 Firefox 視窗 |
-| `vscode` | rdp-vscode | `RDP_MODE=attached` | 執行 VSCodium |
-| `jupyter` | rdp-jupyter | `RDP_MODE=attached` | 執行 JupyterLab |
+| `desktop` | rdp-firefox | `RDP_MODE=workspace` | xrdp、桌面、卡片與工具列、Firefox 與 Web 終端機。一定會部署 |
+| `vscode` | rdp-vscode | `RDP_MODE=attached` | 執行 VSCodium。可不部署 |
+| `jupyter` | rdp-jupyter | `RDP_MODE=attached` | 執行 JupyterLab。可不部署 |
+
+桌面只替有提供 socket 的 container 顯示卡片，所以沒部署的工具不會出現。
 
 按下 VSCodium 或 JupyterLab 時：
 
@@ -70,16 +74,18 @@ tkadm 視窗是一個 Firefox，開啟 `localhost:2210` 的 Web 終端機（以 
 | 要確認的事 | 怎麼查 | 不符合時 |
 | --- | --- | --- |
 | 有一個節點放得下整個 Pod：三個 container 合計要求 0.8 核心、2 GiB 記憶體 | `kubectl describe nodes`，看每個節點的 `Allocatable` 和已經被要求走多少（`Allocated resources`） | Pod 停在 `Pending`，見[資源與人數](#資源與人數) |
-| NodePort `30389` 沒有被占用（kiosk 模式用的也是這個埠，同一個叢集只能裝其中一種） | `kubectl get svc -A \| grep 30389` 沒有輸出 | `kubectl apply` 回報 `provided port is already allocated` |
-| tkadm 已經部署，`tkadm.taroko` 的 22100 埠連得到 | `kubectl -n taroko get pod,svc` | 桌面照常可用，但 tkadm 視窗連不上，VSCodium 也連不到 tkadm |
+| namespace `taroko` 已經存在 | `kubectl get namespace taroko` | 沒有就 `kubectl create namespace taroko`；manifest 不含 Namespace，因為 `taroko` 也放著其他服務 |
+| NodePort `30389` 沒有被占用（kiosk 模式用的也是這個埠，同一個叢集只能裝其中一種）。從舊版升級時，舊版在 `web-workspace` 的 Service 也占著這個埠，要先移除舊版 | `kubectl get svc -A \| grep 30389` 沒有輸出 | `kubectl apply` 回報 `provided port is already allocated` |
+| SSH 終端機的主機已經部署：`tkcdc.taroko:22`、`tkadm.taroko:22100`、`lkhadm.lkh:22101` | `kubectl -n taroko get pod,svc` | 桌面照常可用，但對應的終端機連不上，VSCodium 也連不到 tkadm |
 
-tkadm 要另外部署，本 repo 不提供。VSCodium 要連到 tkadm，tkadm 的 sshd 還得允許埠轉發，見 rdp-vscode 的 README。
+這些主機要另外部署，本 repo 不提供。VSCodium 要連到 tkadm，tkadm 的 sshd 還得允許埠轉發，見 rdp-vscode 的 README。
 
 ### 部署步驟
 
 只是想試用時，一行指令就能裝，帳號 `bigred`、密碼 `bigred`：
 
 ```bash
+kubectl create namespace taroko   # 已經有就跳過
 kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=main"
 ```
 
@@ -92,23 +98,47 @@ nano manifests/workspace/users.txt      # 一行一個「帳號:密碼」
 kubectl apply -k manifests/workspace
 ```
 
-連線位址是任一節點的 IP 加上 NodePort（Kubernetes 在每個節點上開放的固定埠號）`30389`。節點 IP 用 `kubectl get nodes -o wide` 查。Pod 要先變成 `3/3 Running`，用 `kubectl -n web-workspace get pod` 查。
+連線位址是任一節點的 IP 加上 NodePort（Kubernetes 在每個節點上開放的固定埠號）`30389`。節點 IP 用 `kubectl get nodes -o wide` 查。Pod 要先變成 `3/3 Running`（只部署一個工具時是 `2/2`），用 `kubectl -n taroko get pod` 查。
 
-移除時執行 `kubectl delete namespace web-workspace`。這會刪除 namespace 裡的所有資源，包含 `/home` 的檔案。
+移除時在 repo 目錄執行 `kubectl delete -k manifests/workspace`。這只刪除 Deployment、Service `rdp-firefox` 和帳號 Secret，`/home` 的檔案跟著 Pod 消失；namespace `taroko` 和裡面的其他服務不受影響。不要刪除 namespace `taroko`。
 
-三個 container 必須：
+### 選擇要部署的工具
 
-- **讀同一份帳號檔案**。帳號的 UID 依檔案裡的順序從 1000 開始編，三邊要一致。
+Firefox 一定會部署。VSCodium 和 JupyterLab 各是一個 container，列在 `manifests/workspace/kustomization.yaml` 的 `components`：
+
+```yaml
+components:
+- apps/vscode       # VSCodium
+- apps/jupyter      # JupyterLab
+```
+
+刪掉或註解掉一行，那個 container 就不會部署，Kubernetes 也不會下載它的映像檔，桌面上不會有它的卡片。例如只要 Firefox 和 VSCodium：
+
+```yaml
+components:
+- apps/vscode       # VSCodium
+# - apps/jupyter    # JupyterLab
+```
+
+改完執行 `kubectl apply -k manifests/workspace`，Pod 會重建。
+
+另外建目錄蓋掉設定時（例如下面的[資源與人數](#資源與人數)），patch 只能寫有部署的 container。寫了沒部署的 container，kustomize 會產生一個沒有映像檔的 container，`kubectl apply` 會失敗。
+
+### 共用的設定
+
+部署的 container 必須：
+
+- **讀同一份帳號檔案**。帳號的 UID 依檔案裡的順序從 1000 開始編，每個 container 要一致。
 - **掛載同一個 `/home`**（預設是 `emptyDir`，跟著 Pod 存在的暫時空間）。
 - **掛載同一個 `/run/rdp-workspace`**。
 
 `manifests/workspace/kustomization.yaml` 的 `images` 記錄一起測試過的三個版本。
 
-### 資源與人數
+## 資源與人數
 
-預設的要求（`requests`）是 `desktop` 0.4 核心、1 GiB，`vscode` 與 `jupyter` 各 0.2 核心、512 MiB，合計 0.8 核心、2 GiB；上限（`limits`）是每個 container 4 核心、4 GiB。
+預設的要求（`requests`）是 `desktop` 0.4 核心、1 GiB，`vscode` 與 `jupyter` 各 0.2 核心、512 MiB，三個都部署時合計 0.8 核心、2 GiB；上限（`limits`）是每個 container 4 核心、4 GiB。
 
-實測一個帳號把四個工具都開起來、沒有其他操作時，三個 container 合計用掉大約 2 GiB 記憶體（`desktop` 約 1.1 GiB，`vscode` 與 `jupyter` 各約 0.4 到 0.5 GiB）。每多一個帳號同時使用，就要再留一份。
+實測一個帳號把 tkadm、Firefox、VSCodium、JupyterLab 四個視窗都開起來（3.8-share，當時 tkadm 是另一個 Firefox）、沒有其他操作時，三個 container 合計用掉大約 2 GiB 記憶體（`desktop` 約 1.1 GiB，`vscode` 與 `jupyter` 各約 0.4 到 0.5 GiB）。每多一個帳號同時使用，就要再留一份。
 
 所以預設值只保證一個帳號夠用。在每個節點 1.5 核心、約 3 GiB 的叢集上實測可以執行，但第二個帳號登入並開啟 VSCodium 後，節點的記憶體就用滿了。
 
@@ -143,7 +173,7 @@ patches:
 kubectl apply -k my-workspace
 ```
 
-### 保留 home 的檔案
+## 保留 home 的檔案
 
 預設的 `/home` 是 `emptyDir`，不需要叢集提供儲存空間，但 **Pod 重建時所有帳號的檔案都會消失**。Pod 會重建的情況有：修改 `users.txt` 後重新套用、更換映像檔版本、刪除 Pod、節點故障或重開機。
 
@@ -166,7 +196,7 @@ spec:
 # my-workspace/kustomization.yaml
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: web-workspace
+namespace: taroko
 resources:
 - ../manifests/workspace
 - home-pvc.yaml
@@ -212,7 +242,7 @@ bash test/unit/workspace.test.sh
 bash test/image/workspace.test.sh
 ```
 
-`workspace.test.sh` 在一個 podman pod 裡開三個 container，從 xrdp 登入畫面登入，用滑鼠按卡片和工具列，檢查兩個帳號互不影響、斷線重連後桌面還在。它需要 `localhost/rdp-vscode:dev` 和 `localhost/rdp-jupyter:dev`（或用 `VSCODE_IMAGE`、`JUPYTER_IMAGE` 指定）。截圖在 `test/e2e/out/`。
+`workspace.test.sh` 在一個 podman pod 裡開三個 container（另外先測 kiosk 模式），從 xrdp 登入畫面登入，用滑鼠按卡片和工具列，檢查兩個帳號互不影響、斷線重連後桌面還在。它需要 `localhost/rdp-vscode:dev` 和 `localhost/rdp-jupyter:dev`（或用 `VSCODE_IMAGE`、`JUPYTER_IMAGE` 指定）。截圖在 `test/e2e/out/`。
 
 ## 限制
 
