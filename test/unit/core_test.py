@@ -308,13 +308,19 @@ class DockTest(unittest.TestCase):
         self.assertTrue(self.at(self.MIDDLE, core.Dock.INTRO - 0.1))
         self.assertFalse(self.at(self.MIDDLE, core.Dock.INTRO))
 
-    def test_held_while_a_tool_starts_then_lingers(self):
+    def test_held_while_a_tool_starts_then_goes_when_it_is_up(self):
         self.dock.hold(True, 0)
         self.dock.picked()
-        self.assertTrue(self.at(self.MIDDLE, 30))
+        self.assertTrue(self.at(self.ON_BAR, 30))
         self.dock.hold(False, 30)
-        self.assertTrue(self.at(self.MIDDLE, 30.5))
-        self.assertFalse(self.at(self.MIDDLE, 30 + core.Dock.LINGER))
+        self.assertFalse(self.at(self.ON_BAR, 30.1))   # even with the pointer still on it
+
+    def test_the_login_intro_follows_the_first_window(self):
+        self.dock.hold(True, 0)                         # nothing open yet
+        self.dock.hold(False, 5)
+        self.dock.peek(5, core.Dock.INTRO)
+        self.assertTrue(self.at(self.MIDDLE, 5 + core.Dock.INTRO - 0.1))
+        self.assertFalse(self.at(self.MIDDLE, 5 + core.Dock.INTRO))
 
     def test_the_trigger_zone_is_a_few_pixels(self):
         self.assertLessEqual(core.Dock.EDGE, 3)

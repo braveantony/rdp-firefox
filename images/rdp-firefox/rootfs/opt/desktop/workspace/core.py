@@ -232,12 +232,14 @@ class Dock:
         self.hide_at = max(self.hide_at or now, now + seconds)
 
     def hold(self, held, now):
-        """Keep it up while `held`, e.g. while a tool starts; LINGER once released."""
+        """Keep it up while `held`, e.g. while the tool picked starts; once
+        released (its window is up) it goes, as after any pick."""
+        was = self.held
+        self.held = held
         if held:
             self.shown = True
-        elif self.held:
-            self.peek(now, self.LINGER)
-        self.held = held
+        elif was:
+            self.picked()
 
     def picked(self):
         """A tool was chosen: out of the way at once, unless held."""
