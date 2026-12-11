@@ -94,7 +94,7 @@ class ToolsTest(unittest.TestCase):
 class AvailableTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        self.tool = core.Tool("app", "App", "", ("app",), "light", socket=os.path.join(self.dir.name, "app.sock"))
+        self.tool = core.Tool("app", "App", "", ("app",), socket=os.path.join(self.dir.name, "app.sock"))
 
     def tearDown(self):
         self.dir.cleanup()
@@ -175,32 +175,24 @@ class ThemeTest(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def test_auto_by_default(self):
-        self.assertEqual(core.load_theme(self.file), "auto")
+    def test_light_by_default(self):
+        self.assertEqual(core.load_theme(self.file), "light")
 
     def test_saved_choice_is_read_back(self):
         core.save_theme(self.file, "dark")
         self.assertEqual(core.load_theme(self.file), "dark")
 
-    def test_garbage_falls_back_to_auto(self):
+    def test_garbage_falls_back_to_light(self):
+        # "auto" was written by an earlier build that followed the tool in front
         os.makedirs(os.path.dirname(self.file))
-        with open(self.file, "w") as f:
-            f.write("purple\n")
-        self.assertEqual(core.load_theme(self.file), "auto")
+        for value in ("purple", "auto"):
+            with open(self.file, "w") as f:
+                f.write(value + "\n")
+            self.assertEqual(core.load_theme(self.file), "light")
 
-    def test_toggle_cycles_auto_light_dark(self):
-        self.assertEqual(core.next_theme("auto"), "light")
-        self.assertEqual(core.next_theme("light"), "dark")
-        self.assertEqual(core.next_theme("dark"), "auto")
-
-    def test_auto_follows_the_tool_in_front(self):
-        self.assertEqual(core.look("auto", core.tool("vscode")), "dark")
-        self.assertEqual(core.look("auto", core.tool("firefox")), "light")
-        self.assertEqual(core.look("auto", None), "light")
-
-    def test_a_pinned_look_wins(self):
-        self.assertEqual(core.look("light", core.tool("vscode")), "light")
-        self.assertEqual(core.look("dark", core.tool("firefox")), "dark")
+    def test_toggle(self):
+        self.assertEqual(core.other_theme("light"), "dark")
+        self.assertEqual(core.other_theme("dark"), "light")
 
 
 class StrutTest(unittest.TestCase):

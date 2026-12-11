@@ -37,9 +37,9 @@
    | 使用中 | 底色和上方的程式相同，上緣一條藍線，名稱是粗體 | 目前在最前面的程式 |
    | 啟動失敗，按一下重試 | 紅色字和紅色驚嘆號 | 沒有啟動成功，再按一次會重試 |
 
-5. 分頁列的顏色預設跟著目前的程式：VSCodium 在前面時是深色，Firefox 和 JupyterLab 在前面時是淺色。最右邊的按鈕依序切換「◐ 自動」「☀ 淺色」「☾ 深色」，選擇會記住。它只改變分頁列，三個工具各自的主題不會跟著變。
+5. 分頁列預設是淺色，切換工具時顏色不會變。最右邊的按鈕切換深色與淺色（按鈕上寫的是按下去會變成的顏色），選擇會記住。它只改變分頁列，三個工具各自的主題不會跟著變。
 
-![VSCodium 在前面時，分頁列跟著變深色](images/workspace-02-toolbar.png)
+![VSCodium 在前面時，分頁列一樣是淺色](images/workspace-02-toolbar.png)
 
 Firefox 開啟時只有一個空白分頁，書籤列有四個書籤，對應四個 Web 終端機：tkcdc（`localhost:2210`，SSH 到 tkcdc）、tkadm（`2211`，SSH 到 tkadm）、lkhadm（`2212`，SSH 到 lkhadm）、local-bash（`2222`，本機 bash）。JupyterLab 第一次開啟大約需要半分鐘。
 
@@ -240,7 +240,7 @@ bash test/unit/workspace.test.sh
 bash test/image/workspace.test.sh
 ```
 
-`workspace.test.sh` 在一個 podman pod 裡開三個 container（另外先測 kiosk 模式），從 xrdp 登入畫面登入，用滑鼠按分頁、用 `Ctrl+Alt+數字` 切換，檢查分頁列的顏色、兩個帳號互不影響、斷線重連後桌面還在且 Firefox 沒有重開；最後在只有 `desktop` 的桌面上檢查只剩 Firefox 分頁，以及 JupyterLab 啟動失敗時的樣子。它需要 `localhost/rdp-vscode:dev` 和 `localhost/rdp-jupyter:dev`（或用 `VSCODE_IMAGE`、`JUPYTER_IMAGE` 指定）。截圖在 `test/e2e/out/`。
+`workspace.test.sh` 在一個 podman pod 裡開三個 container（另外先測 kiosk 模式），從 xrdp 登入畫面登入，用滑鼠按分頁、用 `Ctrl+Alt+數字` 切換，檢查分頁列切換工具時維持同一個顏色、只有按右邊的按鈕才變深色或淺色、兩個帳號互不影響、斷線重連後桌面還在且 Firefox 沒有重開；最後在只有 `desktop` 的桌面上檢查只剩 Firefox 分頁，以及 JupyterLab 啟動失敗時的樣子。它需要 `localhost/rdp-vscode:dev` 和 `localhost/rdp-jupyter:dev`（或用 `VSCODE_IMAGE`、`JUPYTER_IMAGE` 指定）。截圖在 `test/e2e/out/`。
 
 ## 限制
 

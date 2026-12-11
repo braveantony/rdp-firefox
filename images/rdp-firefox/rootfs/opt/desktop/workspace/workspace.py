@@ -33,8 +33,8 @@ START_TIMEOUT = 180   # seconds a tool may take to show its window
 CONTROL = "workspace-ctl"        # pipe in the session dir, written by the shortcuts
 FIREFOX_OPENED = "firefox-opened"  # marker in the session dir
 
-# Light first; .dark overrides. The current tab takes the colour of the tool
-# above it and an accent line on the edge it shares with that tool.
+# Light first; .dark overrides (the toggle; never the tool in front). The
+# current tab stands out with a lighter fill and an accent line on its top edge.
 CSS = b"""
 window.ws { background-color: #f4f4f1; color: #1f2328; font-family: "DejaVu Sans"; }
 window.ws.dark { background-color: #1e1f22; color: #e8e8e6; }
@@ -74,7 +74,7 @@ button.toggle:hover { border-color: #0061e0; }
 """
 
 STATES = tuple(core.STATE_TEXT)
-TOGGLE_LABEL = {"auto": "◐ 自動", "light": "☀ 淺色", "dark": "☾ 深色"}
+TOGGLE_LABEL = {"light": "☾ 深色", "dark": "☀ 淺色"}   # what a press switches to
 
 
 def window_class(win):
@@ -104,7 +104,6 @@ class Desktop:
         self.display = core.display_name(os.environ.get("DISPLAY"))
         self.theme_file = os.path.join(GLib.get_user_config_dir(), "rdp-workspace", "theme")
         self.theme = core.load_theme(self.theme_file)
-        self.current = None    # the tool whose window is in front, or None
         self.offered = ()      # tools with a tab, in toolbar order
         self.numbers = {}      # tool id -> shortcut number
         self.starting = {}     # tool id -> GLib timeout source
@@ -198,7 +197,7 @@ class Desktop:
         self.toggle.get_style_context().add_class("toggle")
         self.toggle.set_valign(Gtk.Align.CENTER)
         self.toggle.set_size_request(-1, 40)
-        self.toggle.set_tooltip_text("工具列配色：自動跟著目前的程式，或固定淺色／深色")
+        self.toggle.set_tooltip_text("切換分頁列的深色與淺色")
         self.toggle.connect("clicked", lambda *_: self.toggle_theme())
         row.pack_end(self.toggle, False, False, 12)
         win.add(row)
@@ -235,14 +234,14 @@ class Desktop:
                            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def apply_theme(self):
-        dark = core.look(self.theme, self.current) == "dark"
+        dark = self.theme == "dark"
         for win in (self.home, self.bar):
             context = win.get_style_context()
             (context.add_class if dark else context.remove_class)("dark")
         self.toggle.set_label(TOGGLE_LABEL[self.theme])
 
     def toggle_theme(self):
-        self.theme = core.next_theme(self.theme)
+        self.theme = core.other_theme(self.theme)
         try:
             core.save_theme(self.theme_file, self.theme)
         except OSError as e:
@@ -258,7 +257,6 @@ class Desktop:
         classes = [window_class(w) for w in self.wnck.get_windows()]
         active_window = self.wnck.get_active_window()
         active = window_class(active_window) if active_window is not None else None
-        self.current = core.owner(active)
         self.offered = tuple(t for t in core.TOOLS if core.available(t))
         self.numbers = core.numbers(self.offered)
         any_window = False

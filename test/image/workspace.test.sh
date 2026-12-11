@@ -129,7 +129,7 @@ has_window alice "$A" workspace-bar && pass "the toolbar is there from the start
 sessions() { dx 'ps -o args' | grep -cE '^(/bin/bash /opt/desktop/term[.]sh |(/bin/)?login( |$))'; }
 sleep 5; [ "$(sessions)" = 0 ] && pass "Firefox opens no terminal by itself" || bad "terminal sessions after Firefox started: $(sessions)"
 shot alice :81 1-firefox
-[ "$(bar_look alice :81)" = light ] && pass "the toolbar is light over Firefox" || bad "toolbar over Firefox is $(bar_look alice :81)"
+[ "$(bar_look alice :81)" = light ] && pass "the toolbar is light by default" || bad "toolbar over Firefox is $(bar_look alice :81)"
 dx "su alice -s /bin/sh -c 'readlink /proc/\$(pgrep -u alice -x openbox | head -1)/cwd'" | grep -qx /home/alice && pass "the session uses the account's real home" || bad "session home is not /home/alice"
 dx '[ "$(stat -c %a /home/alice)" = 700 ]' && dx "! su bob -s /bin/sh -c 'ls /home/alice' >/dev/null 2>&1" && pass "other accounts cannot read alice's home" || bad "/home/alice mode $(dx 'stat -c %a /home/alice')"
 f1=$(dx "pgrep -o -u alice -f '$FIREFOX_RE'")
@@ -142,7 +142,7 @@ wait_for 10 '[ "$(active alice "$A")" = vscode ]' && pass "VSCodium is the activ
 windows alice "$A" | awk -F'\t' -v want="${W}x$((H - BAR))" '$1 == "vscode" && $3 == want {ok = 1} END {exit !ok}' \
   && pass "the window leaves the toolbar's $BAR px free (${W}x$((H - BAR)))" || bad "VSCodium size: $(windows alice "$A" | grep vscode)"
 sleep 3; shot alice :81 2-vscode
-[ "$(bar_look alice :81)" = dark ] && pass "the toolbar turns dark over VSCodium" || bad "toolbar over VSCodium is $(bar_look alice :81)"
+[ "$(bar_look alice :81)" = light ] && pass "and stays light over the dark VSCodium" || bad "toolbar over VSCodium is $(bar_look alice :81)"
 
 say switch
 c1=$(codium_pids alice)
@@ -159,6 +159,7 @@ key alice :81 ctrl+alt+3
 sleep 0.5; shot alice :81 3-jupyter-starting
 wait_for 90 '[ -n "$(jx "pgrep -u alice -f \"^/opt/JupyterLab/jupyterlab-desktop\" || true")" ]' && pass "Ctrl+Alt+3 starts JupyterLab in the jupyter container" || bad "no JupyterLab for alice: $(podman logs "$POD-jupyter" 2>&1 | tail -3)"
 wait_for 90 'has_window alice "$A" jupyter' && pass "its window is on alice's desktop" || bad "no JupyterLab window: $(windows alice "$A" | tr '\n' ' ')"
+wait_for 10 '[ "$(active alice "$A")" = jupyter ]' && sleep 2 && [ "$(bar_look alice :81)" = light ] && pass "the toolbar is still light over JupyterLab" || bad "toolbar over JupyterLab is $(bar_look alice :81), active $(active alice "$A")"
 click alice :81 $TAB1 $BAR_Y
 wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "the Firefox tab switches back to Firefox" || bad "active: $(active alice "$A")"
 sleep 2; shot alice :81 4-all-open
@@ -175,16 +176,18 @@ pass "screenshot saved: workspace-4b-chinese-input.png (check 你好 in the addr
 
 say theme
 theme() { dx "cat /home/alice/.config/rdp-workspace/theme 2>/dev/null"; }
-dx '[ ! -e /home/alice/.config/rdp-workspace/theme ]' && pass "the toolbar follows the tool until the user chooses" || bad "theme file exists before a toggle"
+dx '[ ! -e /home/alice/.config/rdp-workspace/theme ]' && pass "light until the user chooses" || bad "theme file exists before a toggle"
 click alice :81 $TOGGLE_X $BAR_Y
-wait_for 10 '[ "$(theme)" = light ]' && pass "the toggle pins it light and remembers it" || bad "theme after one click: $(theme)"
-click alice :81 $TOGGLE_X $BAR_Y
-wait_for 10 '[ "$(theme)" = dark ]' && pass "then dark" || bad "theme after two clicks: $(theme)"
-sleep 1; [ "$(bar_look alice :81)" = dark ] && pass "a pinned dark toolbar stays dark over Firefox" || bad "pinned dark over Firefox is $(bar_look alice :81)"
+wait_for 10 '[ "$(theme)" = dark ]' && pass "the toggle switches to dark and remembers it" || bad "theme after one click: $(theme)"
+sleep 1; [ "$(bar_look alice :81)" = dark ] && pass "the toolbar is dark over Firefox" || bad "toolbar after the toggle is $(bar_look alice :81)"
 shot alice :81 5-dark
+key alice :81 ctrl+alt+2
+wait_for 10 '[ "$(active alice "$A")" = vscode ]' && sleep 1 && [ "$(bar_look alice :81)" = dark ] && pass "and over VSCodium: switching tools leaves it alone" || bad "toolbar over VSCodium after the toggle is $(bar_look alice :81)"
+key alice :81 ctrl+alt+1
+wait_for 10 '[ "$(active alice "$A")" = firefox ]' || bad "Ctrl+Alt+1 did not bring Firefox back"
 click alice :81 $TOGGLE_X $BAR_Y
-wait_for 10 '[ "$(theme)" = auto ]' && pass "and back to following the tool" || bad "theme after three clicks: $(theme)"
-sleep 1; [ "$(bar_look alice :81)" = light ] && pass "light again over Firefox" || bad "toolbar over Firefox is $(bar_look alice :81)"
+wait_for 10 '[ "$(theme)" = light ]' && pass "and back to light" || bad "theme after two clicks: $(theme)"
+sleep 1; [ "$(bar_look alice :81)" = light ] && pass "light again" || bad "toolbar is $(bar_look alice :81)"
 
 say two-accounts
 login bob :82

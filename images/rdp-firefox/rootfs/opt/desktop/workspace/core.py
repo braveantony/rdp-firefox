@@ -10,8 +10,8 @@ import re
 import socket
 from dataclasses import dataclass
 
-# Toolbar look: "auto" follows the current tool, the other two pin it
-THEMES = ("auto", "light", "dark")
+# The toolbar's colours: the same whichever tool is in front; the user picks
+THEMES = ("light", "dark")
 STATE_TEXT = {"closed": "未開啟", "starting": "啟動中…", "failed": "啟動失敗，按一下重試",
               "open": "已開啟", "active": "使用中"}
 
@@ -22,7 +22,6 @@ class Tool:
     label: str
     icon: str            # image file (relative to this directory)
     classes: tuple       # WM_CLASS names of its windows, lower case
-    look: str            # "light" or "dark": its default colours, which the toolbar copies
     socket: str = ""     # launcher socket, for tools in other containers
 
     def owns(self, wm_class):
@@ -31,10 +30,10 @@ class Tool:
 
 TOOLS = (
     Tool("firefox", "Firefox", "/usr/share/icons/hicolor/128x128/apps/firefox.png",
-         ("firefox", "firefox-default", "navigator"), "light"),
-    Tool("vscode", "VSCodium", "icons/vscodium.png", ("vscodium", "codium", "com.visualstudio.codeoss"), "dark",
+         ("firefox", "firefox-default", "navigator")),
+    Tool("vscode", "VSCodium", "icons/vscodium.png", ("vscodium", "codium", "com.visualstudio.codeoss"),
          socket=os.environ.get("VSCODE_SOCKET", "/run/rdp-workspace/vscode.sock")),
-    Tool("jupyter", "JupyterLab", "icons/jupyterlab.svg", ("jupyterlab-desktop", "jupyterlab"), "light",
+    Tool("jupyter", "JupyterLab", "icons/jupyterlab.svg", ("jupyterlab-desktop", "jupyterlab"),
          socket=os.environ.get("JUPYTER_SOCKET", "/run/rdp-workspace/jupyter.sock")),
 )
 
@@ -63,14 +62,6 @@ def command(line, numbers):
         if line in (tool_id, str(n)):
             return tool_id
     return None
-
-
-def look(theme, current):
-    """light or dark for the toolbar: the current tool's own look under "auto"
-    (light when no tool is in front), otherwise the pinned one."""
-    if theme != "auto":
-        return theme
-    return current.look if current else "light"
 
 
 def owner(wm_class):
@@ -127,8 +118,8 @@ def load_theme(path):
         with open(path) as f:
             value = f.read().strip()
     except OSError:
-        return "auto"
-    return value if value in THEMES else "auto"
+        return "light"
+    return value if value in THEMES else "light"
 
 
 def save_theme(path, theme):
@@ -137,9 +128,8 @@ def save_theme(path, theme):
         f.write(theme + "\n")
 
 
-def next_theme(theme):
-    """The toggle cycles auto -> light -> dark -> auto."""
-    return THEMES[(THEMES.index(theme) + 1) % len(THEMES)]
+def other_theme(theme):
+    return "dark" if theme == "light" else "light"
 
 
 def strut(screen_width, height):
