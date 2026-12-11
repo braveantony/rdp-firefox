@@ -6,24 +6,18 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: taroko
+# Firefox only: the desktop container, the Service and the default account
 resources:
-- deployment.yaml
-- service.yaml
+- firefox
 # Firefox is always deployed. Each app below is its own container in the pod:
 # delete or comment out a line and that container is not deployed, its image
 # is never pulled, and the desktop shows no card for it.
 components:
 - apps/vscode       # VSCodium
 - apps/jupyter      # JupyterLab
+# Your accounts, in place of the default one in firefox/users.txt
 secretGenerator:
 - name: workspace-users
+  behavior: replace
   files:
   - users=users.txt
-# The three image versions that were tested together.
-images:
-- name: ghcr.io/braveantony/rdp-firefox
-  newTag: 3.9-share
-- name: ghcr.io/braveantony/rdp-vscode
-  newTag: "1.5"
-- name: ghcr.io/braveantony/rdp-jupyter
-  newTag: "0.2"

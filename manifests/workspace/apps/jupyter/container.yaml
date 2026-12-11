@@ -9,7 +9,7 @@ spec:
       # No xrdp here: JupyterLab starts when the desktop asks, and draws on its display.
       # Runs as root: the launcher switches to the account that asked.
       - name: jupyter
-        image: ghcr.io/braveantony/rdp-jupyter
+        image: ghcr.io/braveantony/rdp-jupyter:0.2   # tested with rdp-firefox:3.9-share
         imagePullPolicy: IfNotPresent
         securityContext:
           allowPrivilegeEscalation: false

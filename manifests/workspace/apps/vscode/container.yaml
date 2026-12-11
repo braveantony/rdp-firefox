@@ -9,7 +9,7 @@ spec:
       # No xrdp here: VSCodium starts when the desktop asks, and draws on its display.
       # Runs as root: the launcher switches to the account that asked.
       - name: vscode
-        image: ghcr.io/braveantony/rdp-vscode
+        image: ghcr.io/braveantony/rdp-vscode:1.5    # tested with rdp-firefox:3.9-share
         imagePullPolicy: IfNotPresent
         securityContext:
           allowPrivilegeEscalation: false
