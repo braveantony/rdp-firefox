@@ -1,0 +1,8 @@
+#!/bin/bash
+# sshlkh <host>: myssh to <host> on port 22101. A second argument is accepted
+# but ignored, as in the original script.
+if [ -z "${1:-}" ]; then
+  echo "用法: sshlkh <主機IP或網域>" >&2
+  exit 1
+fi
+exec /usr/bin/myssh "$1" 22101

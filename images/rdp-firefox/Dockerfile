@@ -51,7 +51,7 @@ RUN sed -i '/^\[Xvnc\]/,$d' /etc/xrdp/xrdp.ini \
            -e 's/^KillDisconnected=false/KillDisconnected=true/' \
            -e 's/^DisconnectedTimeLimit=0/DisconnectedTimeLimit=120/' \
            -e 's/^Policy=Default/Policy=Separate/' /etc/xrdp/sesman.ini \
- && chmod +x /etc/xrdp/startwm.sh /opt/desktop/*.sh /usr/bin/myssh \
+ && chmod +x /etc/xrdp/startwm.sh /opt/desktop/*.sh /usr/bin/myssh /usr/bin/sshlkh \
  && chmod 644 /etc/ssh/ssh_config.d/tkadm.conf
 
 # SESSION_SHARE=1 builds the :<version>-share tag. Each session is then shared
@@ -70,7 +70,7 @@ RUN if [ "$SESSION_SHARE" = 1 ]; then \
       done; \
     fi
 
-# 3389 = RDP; the web terminals (2200 bash, 2210 SSH) listen on loopback only
+# 3389 = RDP; the web terminals (2210-2212 SSH, 2222 bash) listen on loopback only
 EXPOSE 3389
 
 ENTRYPOINT ["/sbin/tini", "--"]

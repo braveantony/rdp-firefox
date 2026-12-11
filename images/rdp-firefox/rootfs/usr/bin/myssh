@@ -1,3 +1,20 @@
 #!/bin/bash
-# 用法：myssh <user@host 或 ~/.ssh/config 中的 Host 名稱>
-exec ssh -o StrictHostKeyChecking=accept-new "$@"
+# myssh <host> [port]: ask for the account on <host>, then ssh to it.
+# Without a port, ssh_config decides (tkadm: 22100, see /etc/ssh/ssh_config.d/).
+set -u
+if [ $# -lt 1 ] || [ $# -gt 2 ] || [[ ! ${2:-22} =~ ^[0-9]{1,5}$ ]]; then
+  echo "用法: myssh <主機IP或網域> [port]" >&2
+  exit 1
+fi
+port=()
+[ $# -eq 2 ] && port=(-p "$2")
+# The account goes into ssh's arguments: only plain names, never an option
+while :; do
+  read -r -p "請輸入登入帳號 (Username): " user || exit 0
+  [[ $user =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$ ]] && break
+  echo "帳號只能用英數字、_、.、-"
+done
+# ssh keeps known_hosts in the passwd home, which the web terminals' account
+# (webterm) does not have; $HOME is the tab's throwaway directory there
+exec ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$HOME/known_hosts" \
+  "${port[@]}" -l "$user" "$1"
