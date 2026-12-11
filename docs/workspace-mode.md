@@ -43,7 +43,7 @@
 
 ![開啟 VSCodium 後的工具列](images/workspace-02-toolbar.png)
 
-Firefox 開啟時是起始頁，上面有四個按鈕，對應四個 Web 終端機：`localhost:2210`（SSH 到 tkcdc）、`2211`（SSH 到 tkadm）、`2212`（SSH 到 lkhadm）、`2222`（本機 bash）。按 Firefox 的首頁按鈕也會回到這一頁。JupyterLab 第一次開啟大約需要半分鐘。
+Firefox 開啟時只有一個空白分頁，書籤列有四個書籤，對應四個 Web 終端機：tkcdc（`localhost:2210`，SSH 到 tkcdc）、tkadm（`2211`，SSH 到 tkadm）、lkhadm（`2212`，SSH 到 lkhadm）、local-bash（`2222`，本機 bash）。JupyterLab 第一次開啟大約需要半分鐘。
 
 ## 怎麼運作
 

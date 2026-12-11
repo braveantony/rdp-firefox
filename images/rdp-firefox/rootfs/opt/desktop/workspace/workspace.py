@@ -28,7 +28,6 @@ BAR_HEIGHT = 64
 CARD_ICON = 128
 ITEM_ICON = 24
 START_TIMEOUT = 180   # seconds a tool may take to show its window
-START_PAGE = "file:///usr/share/firefox-rdp/start.html"
 
 # Light first; .dark overrides. One spacing unit (8px), one radius, one accent.
 CSS = b"""
@@ -359,9 +358,10 @@ class Desktop:
             GLib.idle_add(lambda: self.fail(t, why) or False)
 
     def start_firefox(self, t):
-        # The profile is per session, so it goes away with the desktop
+        # The profile is per session, so it goes away with the desktop. No URL:
+        # one blank tab (Homepage policy); the web terminals are toolbar bookmarks
         profile = os.path.join(self.session, f"firefox-{t.id}")
-        command = ["firefox", "--new-instance", "--profile", profile, START_PAGE]
+        command = ["firefox", "--new-instance", "--profile", profile]
         try:
             os.makedirs(profile, mode=0o700, exist_ok=True)
             subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

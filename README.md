@@ -11,7 +11,7 @@ rdp-firefox 讓你用 Windows 內建的遠端桌面（RDP）登入 Kubernetes �
 
 - **桌面就在叢集裡**：登入後直接存取叢集內的服務，只需要開放一個 NodePort（Kubernetes 在每個節點上開放的固定埠號）`30389`，不用另外安裝負載平衡器（例如 MetalLB、kube-vip）。
   - **Web**：Firefox 以 `http://<service>.<namespace>` 開啟叢集內的 Web 應用，例如 `http://grafana.monitoring`。namespace 是叢集裡用來分隔資源的空間。
-  - **CLI**：Firefox 的起始頁列出四個 Web 終端機：`localhost:2210`、`2211`、`2212` 分別以 SSH 連到 tkcdc、tkadm（叢集內的管理 Pod，用來執行 kubectl）、lkhadm，`localhost:2222` 是本機 bash。kubeconfig 不必離開叢集。
+  - **CLI**：Firefox 的書籤列有四個書籤，各開一個 Web 終端機：`localhost:2210`、`2211`、`2212` 分別以 SSH 連到 tkcdc、tkadm（叢集內的管理 Pod，用來執行 kubectl）、lkhadm，`localhost:2222` 是本機 bash。kubeconfig 不必離開叢集。
 - **Windows 不必安裝用戶端**：用內建的「遠端桌面連線」就能登入；macOS 用 Windows App。
 - **一行指令部署到 Kubernetes**：兩種模式都只要一行指令，不需要叢集提供儲存空間（PersistentVolume、StorageClass）。
 - **一個桌面、三個工具**（工作區模式）：Firefox、VSCodium、JupyterLab 共用一次登入，不必分別連三個遠端桌面；斷線 8 小時內重新連線，會接回原本的桌面。
@@ -101,18 +101,18 @@ curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/instal
 
 **連線。** 使用者以 RDP 連到任一節點的 NodePort `30389`，Service 把連線轉到 Pod 的 3389 埠，由 Pod 裡的 xrdp（Linux 上的 RDP 伺服器）接手。帳號密碼通過驗證後，xrdp-sesman 啟動桌面：kiosk 模式每條連線一個，工作區模式每個帳號一個。桌面裡的程式都在叢集內執行，所以能直接連到叢集內的服務。
 
-**工作區模式。** 一個 Pod 裡最多三個 container，各用自己的映像檔：`desktop`（rdp-firefox）負責 xrdp、Firefox、桌面、卡片與工具列，`vscode`（rdp-vscode）執行 VSCodium，`jupyter`（rdp-jupyter）執行 JupyterLab。按下 VSCodium 或 JupyterLab 的卡片時，桌面透過 unix socket（同一台機器上的程式互相通訊用的檔案）通知對應的 container，由它以登入者的身分啟動程式，視窗直接畫在桌面上。沒有部署的 container 不會有卡片。Firefox 則是 `desktop` 自己開的視窗，起始頁列出四個 Web 終端機。斷線後桌面和裡面的工具會保留 8 小時，重新連線就接回原本的桌面。
+**工作區模式。** 一個 Pod 裡最多三個 container，各用自己的映像檔：`desktop`（rdp-firefox）負責 xrdp、Firefox、桌面、卡片與工具列，`vscode`（rdp-vscode）執行 VSCodium，`jupyter`（rdp-jupyter）執行 JupyterLab。按下 VSCodium 或 JupyterLab 的卡片時，桌面透過 unix socket（同一台機器上的程式互相通訊用的檔案）通知對應的 container，由它以登入者的身分啟動程式，視窗直接畫在桌面上。沒有部署的 container 不會有卡片。Firefox 則是 `desktop` 自己開的視窗，開啟時只有一個空白分頁，書籤列有四個 Web 終端機的書籤。斷線後桌面和裡面的工具會保留 8 小時，重新連線就接回原本的桌面。
 
 **kiosk 模式。** Pod 只有 `desktop` 一個 container。每條連線登入後，都會拿到一個全新的桌面和全螢幕的 Firefox；斷線 2 分鐘後桌面就關閉。Web 終端機（`localhost:2210`～`2212`、`localhost:2222`）和分享桌面用的連線都只在 Pod 內部開放，從叢集外連不到。
 
-**Web 終端機。** 兩種模式都有，Firefox 的起始頁（`/usr/share/firefox-rdp/start.html`，也是首頁按鈕的頁面）列出全部四個：
+**Web 終端機。** 兩種模式都有。Firefox 開啟時只有一個空白分頁，上方書籤列一直顯示四個書籤，按一下才開啟對應的終端機（書籤寫在 `/usr/lib/firefox/distribution/policies.json` 的 `Bookmarks`）：
 
-| 網址 | 內容 |
-| --- | --- |
-| `localhost:2210` | `myssh tkcdc.taroko 22` |
-| `localhost:2211` | `myssh tkadm.taroko 22100` |
-| `localhost:2212` | `sshlkh lkhadm.lkh 22101` |
-| `localhost:2222` | bash。只有一個帳號時直接以該帳號進入；有多個帳號時先出現 `login:` |
+| 書籤 | 網址 | 內容 |
+| --- | --- | --- |
+| tkcdc | `localhost:2210` | `myssh tkcdc.taroko 22` |
+| tkadm | `localhost:2211` | `myssh tkadm.taroko 22100` |
+| lkhadm | `localhost:2212` | `sshlkh lkhadm.lkh 22101` |
+| local-bash | `localhost:2222` | bash。只有一個帳號時直接以該帳號進入；有多個帳號時先出現 `login:` |
 
 SSH 終端機會先問「請輸入登入帳號 (Username):」，帳號只接受英數字、`_`、`.`、`-`。kubeconfig 留在 tkadm 裡，不必帶到用戶端。
 

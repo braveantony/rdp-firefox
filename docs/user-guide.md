@@ -44,14 +44,14 @@
 
 ## 3. Web 終端機
 
-Firefox 開啟時的起始頁有四個按鈕，按一下就開啟對應的終端機；按 Firefox 的首頁按鈕會回到起始頁。也可以直接在網址列輸入：
+Firefox 開啟時只有一個空白分頁。網址列下方的書籤列有四個書籤，按一下就開啟對應的終端機，也可以直接在網址列輸入網址：
 
-| 網址 | 內容 |
-| --- | --- |
-| `http://localhost:2210` | SSH 到 `tkcdc.taroko`（22 埠） |
-| `http://localhost:2211` | SSH 到 `tkadm.taroko`（22100 埠） |
-| `http://localhost:2212` | SSH 到 `lkhadm.lkh`（22101 埠） |
-| `http://localhost:2222` | bash 終端機。只有一個帳號時直接以該帳號進入；有多個帳號時先出現 `login:`，輸入自己的帳號密碼 |
+| 書籤 | 網址 | 內容 |
+| --- | --- | --- |
+| tkcdc | `http://localhost:2210` | SSH 到 `tkcdc.taroko`（22 埠） |
+| tkadm | `http://localhost:2211` | SSH 到 `tkadm.taroko`（22100 埠） |
+| lkhadm | `http://localhost:2212` | SSH 到 `lkhadm.lkh`（22101 埠） |
+| local-bash | `http://localhost:2222` | bash 終端機。只有一個帳號時直接以該帳號進入；有多個帳號時先出現 `login:`，輸入自己的帳號密碼 |
 
 - SSH 終端機會先問「請輸入登入帳號 (Username):」，輸入你在那台主機上的帳號。帳號只能用英數字、`_`、`.`、`-`。
 - 在 bash 終端機裡也能自己連：`myssh <主機> [埠號]`，例如 `myssh tkadm.taroko 22100`；`sshlkh` 和 `myssh` 相同。

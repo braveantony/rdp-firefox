@@ -99,8 +99,8 @@ fi
 xrdp-sesman --nodaemon &
 xrdp --nodaemon &
 
-# Web terminals: loopback only, one process per browser tab; Firefox's start
-# page (/usr/share/firefox-rdp/start.html) links to each of them.
+# Web terminals: loopback only, one process per browser tab; each is a
+# bookmark on Firefox's toolbar (Bookmarks in distribution/policies.json).
 # -O rejects WebSocket connections from other origins (web pages in Firefox).
 TTYD_OPTS=(-W -O -i lo -t scrollback=10000)
 SSH_LOOK=(-t fontWeight=bold -t fontSize=20 -t 'theme={"foreground":"#ffffff","background":"#000000"}')

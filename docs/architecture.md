@@ -32,7 +32,7 @@ xrdp、xrdp-sesman 或任一個 ttyd 結束時，container 就會停止，由 Ku
 ## 其他連線
 
 - **綠線（HTTP／SSH）**
-  - Firefox 的起始頁（`/usr/share/firefox-rdp/start.html`）列出四個終端機；開啟 `http://localhost:2222` 連到 ④，`http://localhost:2210`～`2212` 連到 ⑤。
+  - Firefox 書籤列的四個書籤（`distribution/policies.json` 的 `Bookmarks`）各開一個終端機；開啟 `http://localhost:2222` 連到 ④，`http://localhost:2210`～`2212` 連到 ⑤。
   - ttyd 只監聽 loopback（127.0.0.1，只有 Pod 裡面連得到），Pod 以外都連不到；`-O` 會檢查連向 ttyd 的 WebSocket（Web 終端機用來即時收發資料的連線）來源，拒絕來自其他網站網頁的連線。
   - `:2211` 以 SSH 連到 namespace `taroko` 的**叢集管理 Pod tkadm**（`tkadm.taroko:22100`），在那裡用 kubectl 管理叢集。tkcdc、tkadm、lkhadm 都需另外部署，本 repo 不提供。
   - 映像檔內建 `/etc/ssh/ssh_config.d/tkadm.conf`，在終端機裡執行 `myssh tkadm` 不指定埠號時，也會使用 22100 埠。

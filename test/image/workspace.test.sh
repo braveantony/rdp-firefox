@@ -132,8 +132,9 @@ say toolbar
 click alice :81 $BAR_FIREFOX $BAR_Y
 wait_for 40 'has_window alice "$A" firefox' && pass "the toolbar's Firefox item opens Firefox" || bad "no Firefox window: $(windows alice "$A" | tr '\n' ' ')"
 wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "and it becomes the active window" || bad "active: $(active alice "$A")"
-dx "pgrep -u alice -af '$FIREFOX_RE'" | grep -q 'file:///usr/share/firefox-rdp/start.html' \
-  && pass "Firefox opens the start page with the four terminals" || bad "firefox command line: $(dx "pgrep -u alice -af '$FIREFOX_RE' | head -1")"
+# One blank tab; the web terminals are bookmarks on the toolbar, opened only when clicked
+sessions() { dx 'ps -o args' | grep -cE '^(/bin/bash /opt/desktop/term[.]sh |(/bin/)?login( |$))'; }
+sleep 5; [ "$(sessions)" = 0 ] && pass "Firefox opens no terminal by itself" || bad "terminal sessions after Firefox started: $(sessions)"
 c1=$(codium_pids alice)
 click alice :81 $BAR_VSCODE $BAR_Y
 wait_for 10 '[ "$(active alice "$A")" = vscode ]' && pass "the VSCodium item switches back to it" || bad "active after clicking VSCodium: $(active alice "$A")"

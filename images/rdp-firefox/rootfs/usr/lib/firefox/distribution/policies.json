@@ -9,8 +9,37 @@
     "OverridePostUpdatePage": "",
     "NewTabPage": false,
     "Homepage": {
-      "URL": "file:///usr/share/firefox-rdp/start.html",
+      "URL": "about:blank",
       "StartPage": "homepage"
+    },
+    "DisplayBookmarksToolbar": "always",
+    "Bookmarks": [
+      {
+        "Title": "tkcdc",
+        "URL": "http://localhost:2210",
+        "Placement": "toolbar"
+      },
+      {
+        "Title": "tkadm",
+        "URL": "http://localhost:2211",
+        "Placement": "toolbar"
+      },
+      {
+        "Title": "lkhadm",
+        "URL": "http://localhost:2212",
+        "Placement": "toolbar"
+      },
+      {
+        "Title": "local-bash",
+        "URL": "http://localhost:2222",
+        "Placement": "toolbar"
+      }
+    ],
+    "Preferences": {
+      "browser.startup.couldRestoreSession.count": {
+        "Value": -1,
+        "Status": "locked"
+      }
     }
   }
 }
