@@ -23,7 +23,7 @@
 在已安裝 kubectl、curl、bash，且連得到目標叢集的電腦上執行（可先用 `kubectl config current-context` 確認目前選用的是哪個叢集）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.9-share/install.sh | bash
 ```
 
 腳本用目前的 kubeconfig 部署到 namespace `taroko`（Kubernetes 裡用來分組資源的名稱空間，沒有就建立），等 Pod 啟動完成（第一次要下載約 1 GB），最後印出每個節點的連線位址。用遠端桌面連線到 `<節點 IP>:30389`，帳號 `k8suser`、密碼 `k8suser`。

@@ -92,7 +92,7 @@ kubectl create namespace taroko   # 已經有就跳過
 kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=v3.9-share"
 ```
 
-這會部署三個工具。只要其中幾個，或要用自己的帳號密碼時，見下一節[選擇要部署的工具](#選擇要部署的工具)：寫一個小的 `kustomization.yaml` 就好，不用 clone。
+這會部署三個工具。只要其中幾個，或要用自己的帳號密碼時，見下一節[選擇要部署的工具](#選擇要部署的工具)：寫一個小的 `kustomization.yaml`，或執行 `install.sh` 加上 `--apps`，都不用 clone。
 
 也可以把 repo 抓下來改：
 
@@ -157,6 +157,27 @@ kubectl apply -k my-workspace
 - `?ref=` 指定版本，`resources` 和 `components` 的版本要一樣，例如都是 `v3.9-share`。各版本的工具映像檔版本寫在 component 裡，跟著 `ref` 一起換。
 - `kubectl apply -k` 會用 git 下載這些網址，執行的電腦要裝 git，也要連得到 GitHub。用 kubectl v1.37（內建 Kustomize v5.8）實測可以；`ref` 要寫 tag 或 branch 名稱，寫 commit 的短雜湊會失敗。
 - 移除：`kubectl delete -k my-workspace`。
+
+#### 不用 clone：用 install.sh
+
+`install.sh` 用 `--mode workspace` 部署工作區模式，`--apps` 選工具，用逗號分隔：
+
+```bash
+# 三個工具都要（不寫 --apps 就是全部）
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.9-share/install.sh | bash -s -- --mode workspace
+
+# Firefox 和 VSCodium
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.9-share/install.sh | bash -s -- --mode workspace --apps vscode
+
+# 只要 Firefox
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.9-share/install.sh | bash -s -- --mode workspace --apps none
+```
+
+- `--apps` 可以寫 `vscode`、`jupyter`、`vscode,jupyter` 或 `none`。
+- `--apps` 只能跟 `--mode workspace` 一起用。不寫 `--mode` 時是 kiosk 模式，kiosk 沒有工具 container，所以腳本會直接報錯，不會自動換模式。
+- 腳本只下載選到的工具的設定檔，沒選的工具不會部署，也不會下載映像檔。
+- 帳號是預設的 `k8suser`／`k8suser`。要用自己的帳號時改用上面的 `kustomization.yaml`；之後不要再執行 `install.sh`，否則帳號會還原成 `k8suser`。
+- 執行的電腦要有 kubectl、curl 和 bash，不需要 git。
 
 #### clone 下來改
 

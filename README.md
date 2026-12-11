@@ -48,7 +48,13 @@ kubectl create namespace taroko
 kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=v3.9-share"
 ```
 
-這會在 `taroko` 建立存放帳號密碼的 Secret、NodePort Service `rdp-firefox`，和一個有三個 container 的 Deployment（負責建立 Pod 並讓它持續執行）。只要其中幾個工具時，不用 clone，寫一個小的 `kustomization.yaml` 列出要的工具就好，見 [docs/workspace-mode.md 的「選擇要部署的工具」](docs/workspace-mode.md#選擇要部署的工具)。
+這會在 `taroko` 建立存放帳號密碼的 Secret、NodePort Service `rdp-firefox`，和一個有三個 container 的 Deployment（負責建立 Pod 並讓它持續執行）。只要其中幾個工具時，不用 clone，寫一個小的 `kustomization.yaml` 列出要的工具，或執行 `install.sh` 加上 `--apps`，例如只要 Firefox 和 VSCodium：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.9-share/install.sh | bash -s -- --mode workspace --apps vscode
+```
+
+兩種做法見 [docs/workspace-mode.md 的「選擇要部署的工具」](docs/workspace-mode.md#選擇要部署的工具)。
 
 等 Pod 變成 `3/3 Running` 就可以連線。第一次要下載三個映像檔，需要幾分鐘；看到 `3/3 Running` 後按 `Ctrl+C` 離開：
 
@@ -69,7 +75,7 @@ Dock 和快捷鍵怎麼用、修改帳號密碼、給多人同時使用、在 Po
 一行指令部署：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.9-share/install.sh | bash
 ```
 
 腳本會部署到 namespace `taroko`（沒有就建立），完成後印出每個節點的連線位址。用遠端桌面連線到 `<節點 IP>:30389`，帳號 `k8suser`、密碼 `k8suser`。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是全螢幕的 Firefox：
