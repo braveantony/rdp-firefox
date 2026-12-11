@@ -73,11 +73,8 @@ class RequestTest(unittest.TestCase):
 
 
 class ToolsTest(unittest.TestCase):
-    def test_four_tools_in_toolbar_order(self):
-        self.assertEqual([t.id for t in core.TOOLS], ["tkadm", "vscode", "jupyter", "firefox"])
-
-    def test_three_cards_on_the_home_screen(self):
-        self.assertEqual([t.id for t in core.TOOLS if t.card], ["tkadm", "vscode", "jupyter"])
+    def test_three_tools_in_card_order(self):
+        self.assertEqual([t.id for t in core.TOOLS], ["firefox", "vscode", "jupyter"])
 
     def test_window_class_matching_ignores_case(self):
         vscode = core.tool("vscode")
@@ -93,10 +90,26 @@ class ToolsTest(unittest.TestCase):
         self.assertIsNone(core.owner("Workspace-home"))
         self.assertIsNone(core.owner(None))
 
-    def test_tkadm_and_firefox_windows_are_told_apart(self):
-        self.assertTrue(core.tool("tkadm").owns("Tkadm"))
-        self.assertFalse(core.tool("tkadm").owns("firefox"))
-        self.assertFalse(core.tool("firefox").owns("Tkadm"))
+
+class AvailableTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.tool = core.Tool("app", "App", "", ("app",), socket=os.path.join(self.dir.name, "app.sock"))
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_firefox_runs_here_and_is_always_offered(self):
+        self.assertTrue(core.available(core.tool("firefox")))
+
+    def test_a_container_left_out_of_the_pod_has_no_card(self):
+        self.assertFalse(core.available(self.tool))
+
+    def test_offered_once_its_container_serves_the_socket(self):
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(self.tool.socket)
+        self.addCleanup(srv.close)
+        self.assertTrue(core.available(self.tool))
 
 
 class StateTest(unittest.TestCase):

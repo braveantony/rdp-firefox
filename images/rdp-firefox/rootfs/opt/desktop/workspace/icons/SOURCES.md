@@ -8,5 +8,4 @@ of the tools they stand for. They remain the property of their projects.
 | `vscodium.png` | `/usr/share/pixmaps/vscodium.png` in rdp-vscode (VSCodium), resized to 256 px |
 | `jupyterlab.svg` | `share/icons/hicolor/scalable/apps/jupyterlab.svg` in rdp-jupyter (JupyterLab) |
 
-Firefox's icon is read from this image's own `/usr/share/icons/`; the tkadm
-icon is drawn by `workspace.py`.
+Firefox's icon is read from this image's own `/usr/share/icons/`.

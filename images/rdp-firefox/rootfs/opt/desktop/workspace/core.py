@@ -1,8 +1,9 @@
 """Workspace mode: the parts that need no X server.
 
-The desktop shows four tools. Two of them (VSCodium, JupyterLab) run in other
-containers of the pod and are started by asking their launcher over a unix
-socket; the other two (tkadm, Firefox) are Firefox instances started here.
+The desktop shows three tools. Firefox runs here; VSCodium and JupyterLab run
+in other containers of the pod and are started by asking their launcher over a
+unix socket. Those containers are optional: a tool whose container serves no
+socket gets no card.
 """
 import os
 import re
@@ -16,9 +17,8 @@ THEMES = ("light", "dark")
 class Tool:
     id: str
     label: str
-    icon: str            # image file (relative to this directory); empty = drawn by the desktop
+    icon: str            # image file (relative to this directory)
     classes: tuple       # WM_CLASS names of its windows, lower case
-    card: bool = True    # shown as a card on the home screen
     socket: str = ""     # launcher socket, for tools in other containers
 
     def owns(self, wm_class):
@@ -26,13 +26,18 @@ class Tool:
 
 
 TOOLS = (
-    Tool("tkadm", "tkadm", "", ("tkadm",)),
+    Tool("firefox", "Firefox", "/usr/share/icons/hicolor/128x128/apps/firefox.png", ("firefox", "firefox-default", "navigator")),
     Tool("vscode", "VSCodium", "icons/vscodium.png", ("vscodium", "codium", "com.visualstudio.codeoss"),
          socket=os.environ.get("VSCODE_SOCKET", "/run/rdp-workspace/vscode.sock")),
     Tool("jupyter", "JupyterLab", "icons/jupyterlab.svg", ("jupyterlab-desktop", "jupyterlab"),
          socket=os.environ.get("JUPYTER_SOCKET", "/run/rdp-workspace/jupyter.sock")),
-    Tool("firefox", "Firefox", "/usr/share/icons/hicolor/128x128/apps/firefox.png", ("firefox", "firefox-default", "navigator"), card=False),
 )
+
+
+def available(t):
+    """A tool from another container is offered only while that container serves
+    its socket, so a container left out of the pod has no card."""
+    return not t.socket or os.path.exists(t.socket)
 
 
 def owner(wm_class):

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Workspace mode desktop: the home screen (three cards) and the toolbar.
+"""Workspace mode desktop: the home screen (one card per tool) and the toolbar.
 
   workspace.py            run the desktop (started by session.sh)
   workspace.py windows    print "name<TAB>active|-<TAB>WxH<TAB>class" for every window;
@@ -18,7 +18,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkX11", "3.0")
 gi.require_version("Wnck", "3.0")
-from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Wnck  # noqa: E402,F401
+from gi.repository import Gdk, GdkPixbuf, GdkX11, GLib, Gtk, Wnck  # noqa: E402,F401
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import core  # noqa: E402
@@ -28,7 +28,7 @@ BAR_HEIGHT = 64
 CARD_ICON = 128
 ITEM_ICON = 24
 START_TIMEOUT = 180   # seconds a tool may take to show its window
-TKADM_URL = os.environ.get("TKADM_URL", "http://localhost:2210")
+START_PAGE = "file:///usr/share/firefox-rdp/start.html"
 
 # Light first; .dark overrides. One spacing unit (8px), one radius, one accent.
 CSS = b"""
@@ -78,10 +78,6 @@ button.toggle:hover { border-color: #1f5fbf; }
 .dark button.toggle:hover { border-color: #7fb0ff; }
 """
 
-TKADM_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none">
-<rect x="4" y="4" width="88" height="88" rx="20" fill="{fg}"/>
-<path d="M28 36l16 12-16 12" stroke="{bg}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M52 62h18" stroke="{bg}" stroke-width="7" stroke-linecap="round"/></svg>"""
 STATES = ("closed", "starting", "failed", "open", "active")
 
 
@@ -135,6 +131,8 @@ class Desktop:
         for signal in ("window-opened", "window-closed", "active-window-changed"):
             self.wnck.connect(signal, lambda *_: self.refresh())
         self.refresh()
+        # An attached container may serve its socket only after the desktop is up
+        GLib.timeout_add_seconds(2, lambda: self.refresh() or True)
 
     # ---- widgets -------------------------------------------------------
 
@@ -150,11 +148,6 @@ class Desktop:
         return win
 
     def icon(self, t, size):
-        if not t.icon:
-            dark = self.theme == "dark"
-            svg = TKADM_SVG.format(fg="#e8e8e6" if dark else "#1f2328", bg="#2a2c30" if dark else "#ffffff")
-            stream = Gio.MemoryInputStream.new_from_data(svg.encode())
-            return GdkPixbuf.Pixbuf.new_from_stream_at_scale(stream, size, size, True, None)
         return GdkPixbuf.Pixbuf.new_from_file_at_size(os.path.join(HERE, t.icon), size, size)
 
     def toggle_button(self):
@@ -172,8 +165,6 @@ class Desktop:
         row.set_halign(Gtk.Align.CENTER)
         row.set_valign(Gtk.Align.CENTER)
         for t in core.TOOLS:
-            if not t.card:
-                continue
             image = Gtk.Image()
             label = Gtk.Label(label=t.label)
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=40)
@@ -320,6 +311,9 @@ class Desktop:
             self.layout()
         elif not busy and self.bar.get_visible():
             self.bar.hide()
+        for t in core.TOOLS:
+            for group in (self.cards, self.items):
+                group[t.id]["button"].set_visible(core.available(t))
 
     def settle(self, t):
         source = self.starting.pop(t.id, None)
@@ -365,14 +359,9 @@ class Desktop:
             GLib.idle_add(lambda: self.fail(t, why) or False)
 
     def start_firefox(self, t):
-        # tkadm and Firefox are separate instances with their own window class,
-        # so the toolbar can tell them apart; profiles are per session
+        # The profile is per session, so it goes away with the desktop
         profile = os.path.join(self.session, f"firefox-{t.id}")
-        command = ["firefox", "--new-instance", "--profile", profile]
-        if t.id == "tkadm":
-            command += ["--class", "Tkadm", "--name", "Tkadm", TKADM_URL]
-        else:
-            command += ["about:blank"]
+        command = ["firefox", "--new-instance", "--profile", profile, START_PAGE]
         try:
             os.makedirs(profile, mode=0o700, exist_ok=True)
             subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

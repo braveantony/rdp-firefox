@@ -21,8 +21,8 @@ OUT=$PWD/test/e2e/out
 USERS=$OUT/workspace-users
 # The client's screen is 1280x800 (test/e2e/client/login.sh)
 W=1280; H=800; BAR=64
-CARD_Y=$((H / 2)); CARD_TKADM=288; CARD_VSCODE=640; CARD_JUPYTER=992
-BAR_Y=$((H - BAR / 2)); BAR_TKADM=100; BAR_VSCODE=276; BAR_JUPYTER=452; BAR_FIREFOX=628
+CARD_Y=$((H / 2)); CARD_FIREFOX=288; CARD_VSCODE=640; CARD_JUPYTER=992
+BAR_Y=$((H - BAR / 2)); BAR_FIREFOX=100; BAR_VSCODE=276; BAR_JUPYTER=452
 # busybox pgrep -x does not match Firefox by name; match its command line
 FIREFOX_RE='^/usr/lib/firefox/firefox '
 mkdir -p "$OUT"
@@ -60,7 +60,7 @@ shot() {   # shot <account> <client display> <name>
 }
 display_of() { dx "ls -ld /tmp/.X11-unix/X* 2>/dev/null | awk -v u=$1 '\$3 == u {print \$NF}' | sed 's|.*/X|:|' | head -1"; }
 # The desktop's own view of its windows: "name<TAB>active|-<TAB>WxH<TAB>class"
-# per line; name is vscode, tkadm, jupyter, firefox, workspace-home or workspace-bar
+# per line; name is firefox, vscode, jupyter, workspace-home or workspace-bar
 windows() { dx "su $1 -s /bin/sh -c 'DISPLAY=$2 XAUTHORITY=/home/$1/.Xauthority python3 /opt/desktop/workspace/workspace.py windows'" 2>/dev/null; }
 active() { windows "$1" "$2" | awk -F'\t' '$2 == "active" {print $1}'; }
 has_window() { windows "$1" "$2" | awk -F'\t' '{print $1}' | grep -qx "$3"; }
@@ -129,9 +129,11 @@ windows alice "$A" | awk -F'\t' -v want="${W}x$((H - BAR))" '$1 == "vscode" && $
   && pass "the window leaves the toolbar's $BAR px free (${W}x$((H - BAR)))" || bad "VSCodium size: $(windows alice "$A" | grep vscode)"
 
 say toolbar
-click alice :81 $BAR_TKADM $BAR_Y
-wait_for 40 'has_window alice "$A" tkadm' && pass "the toolbar's tkadm item opens the tkadm window" || bad "no tkadm window: $(windows alice "$A" | tr '\n' ' ')"
-wait_for 10 '[ "$(active alice "$A")" = tkadm ]' && pass "and it becomes the active window" || bad "active: $(active alice "$A")"
+click alice :81 $BAR_FIREFOX $BAR_Y
+wait_for 40 'has_window alice "$A" firefox' && pass "the toolbar's Firefox item opens Firefox" || bad "no Firefox window: $(windows alice "$A" | tr '\n' ' ')"
+wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "and it becomes the active window" || bad "active: $(active alice "$A")"
+dx "pgrep -u alice -af '$FIREFOX_RE'" | grep -q 'file:///usr/share/firefox-rdp/start.html' \
+  && pass "Firefox opens the start page with the four terminals" || bad "firefox command line: $(dx "pgrep -u alice -af '$FIREFOX_RE' | head -1")"
 c1=$(codium_pids alice)
 click alice :81 $BAR_VSCODE $BAR_Y
 wait_for 10 '[ "$(active alice "$A")" = vscode ]' && pass "the VSCodium item switches back to it" || bad "active after clicking VSCodium: $(active alice "$A")"
@@ -140,7 +142,7 @@ click alice :81 $BAR_JUPYTER $BAR_Y
 wait_for 90 '[ -n "$(jx "pgrep -u alice -f \"^/opt/JupyterLab/jupyterlab-desktop\" || true")" ]' && pass "the JupyterLab item starts JupyterLab in the jupyter container" || bad "no JupyterLab for alice: $(podman logs "$POD-jupyter" 2>&1 | tail -3)"
 wait_for 90 'has_window alice "$A" jupyter' && pass "its window is on alice's desktop" || bad "no JupyterLab window: $(windows alice "$A" | tr '\n' ' ')"
 click alice :81 $BAR_FIREFOX $BAR_Y
-wait_for 40 'has_window alice "$A" firefox' && pass "the Firefox item opens Firefox" || bad "no Firefox window: $(windows alice "$A" | tr '\n' ' ')"
+wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "the Firefox item switches back to Firefox" || bad "active: $(active alice "$A")"
 sleep 2; shot alice :81 3-all-open
 
 say chinese-input

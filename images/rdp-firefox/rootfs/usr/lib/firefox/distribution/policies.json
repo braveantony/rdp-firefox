@@ -8,6 +8,9 @@
     "OverrideFirstRunPage": "",
     "OverridePostUpdatePage": "",
     "NewTabPage": false,
-    "Homepage": { "URL": "about:blank", "StartPage": "homepage" }
+    "Homepage": {
+      "URL": "file:///usr/share/firefox-rdp/start.html",
+      "StartPage": "homepage"
+    }
   }
 }
