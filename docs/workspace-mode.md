@@ -1,6 +1,6 @@
 # 工作區模式
 
-適用映像檔：`ghcr.io/braveantony/rdp-firefox:3.8-share`。
+適用映像檔：`ghcr.io/braveantony/rdp-firefox:3.9-share`。
 
 ## 一句話
 

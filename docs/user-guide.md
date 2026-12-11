@@ -1,6 +1,6 @@
 # Firefox 遠端桌面使用手冊
 
-適用映像檔：`ghcr.io/braveantony/rdp-firefox:3.8-share`（`:3.7-share` 另外沒有[工作區模式](workspace-mode.md)；`:3.6-share` 另外 `localhost:2210` 要另外設定 22100 埠，且多帳號時無法登入；`:3.5-share` 另外沒有桌面內的中文輸入法，中文只能貼上；`:3.4-share` 另外只有單一帳號）。安裝方式請見 [install.md](install.md)。
+適用映像檔：`ghcr.io/braveantony/rdp-firefox:3.9-share`（`:3.8-share` 的 Web 終端機只有 `localhost:2200`／`2210` 兩個、Firefox 沒有終端機書籤，預設帳號是 `bigred`；`:3.7-share` 另外沒有[工作區模式](workspace-mode.md)；`:3.6-share` 另外 `localhost:2210` 要另外設定 22100 埠，且多帳號時無法登入；`:3.5-share` 另外沒有桌面內的中文輸入法，中文只能貼上；`:3.4-share` 另外只有單一帳號）。安裝方式請見 [install.md](install.md)。
 
 這份手冊說明 kiosk 模式（登入後是全螢幕的 Firefox）；工作區模式底部的 Dock 和快捷鍵見 [workspace-mode.md](workspace-mode.md)，其中第 1 節的連線與登入、輸入中文和 Web 終端機兩種模式都一樣。
 
