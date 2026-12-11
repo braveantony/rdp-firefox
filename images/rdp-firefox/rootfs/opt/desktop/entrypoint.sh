@@ -4,9 +4,8 @@
 set -eu
 USERS_FILE="${USERS_FILE:-/etc/firefox-rdp/users}"
 MAX_SESSIONS="${MAX_SESSIONS:-4}"
-SSH_TARGET="${SSH_TARGET:-tkadm.taroko}"
 # RDP_MODE=kiosk (default): every login gets a full-screen Firefox of its own.
-# RDP_MODE=workspace: every account gets one desktop with cards for tkadm,
+# RDP_MODE=workspace: every account gets one desktop with cards for Firefox,
 #   VSCodium and JupyterLab; the last two run in other containers of the pod
 #   (rdp-vscode / rdp-jupyter with RDP_MODE=attached) and draw on this desktop.
 RDP_MODE="${RDP_MODE:-kiosk}"
@@ -27,7 +26,7 @@ if [ -s "$USERS_FILE" ]; then
   grep -vE '^[[:space:]]*(#|$)' "$USERS_FILE" > "$accounts" || true
 else
   : "${RDP_PASSWORD:?set RDP_PASSWORD or mount a users file at $USERS_FILE}"
-  printf '%s:%s\n' "${RDP_USER:-bigred}" "$RDP_PASSWORD" > "$accounts"
+  printf '%s:%s\n' "${RDP_USER:-k8suser}" "$RDP_PASSWORD" > "$accounts"
 fi
 unset RDP_PASSWORD
 
@@ -100,29 +99,29 @@ fi
 xrdp-sesman --nodaemon &
 xrdp --nodaemon &
 
-# Web terminals: loopback only, one process per browser tab.
+# Web terminals: loopback only, one process per browser tab; each is a
+# bookmark on Firefox's toolbar (Bookmarks in distribution/policies.json).
 # -O rejects WebSocket connections from other origins (web pages in Firefox).
-TTYD_OPTS="-W -O -i lo -t fontSize=14 -t scrollback=10000"
-SSH_THEME='theme={"foreground":"#ffffff","background":"#000000"}'
+TTYD_OPTS=(-W -O -i lo -t scrollback=10000)
+SSH_LOOK=(-t fontWeight=bold -t fontSize=20 -t 'theme={"foreground":"#ffffff","background":"#000000"}')
 if [ $# -eq 1 ]; then
-  # One account: both terminals open straight into that account
-  uid=$(id -u "$1")
-  gid=$(id -g "$1")
-  ttyd $TTYD_OPTS -u "$uid" -g "$gid" -p 2200 /opt/desktop/term.sh bash -l &
-  ttyd $TTYD_OPTS -u "$uid" -g "$gid" -p 2210 -t "$SSH_THEME" \
-    /opt/desktop/term.sh /usr/bin/myssh "$SSH_TARGET" &
+  # One account: the bash terminal opens straight into that account
+  ttyd "${TTYD_OPTS[@]}" -t fontSize=18 -u "$(id -u "$1")" -g "$(id -g "$1")" -p 2222 /opt/desktop/term.sh bash -l &
 else
-  # Several accounts share this pod: the bash terminal asks each tab to log in,
-  # so nobody gets a shell as someone else; the SSH terminal only runs the ssh
-  # client, as an unprivileged account without a password, and asks each tab
-  # which account to use on the target
-  id webterm >/dev/null 2>&1 || adduser -S -D -H -s /sbin/nologin webterm
-  uid=$(id -u webterm)
-  gid=$(id -g webterm)
-  ttyd $TTYD_OPTS -p 2200 login &
-  ttyd $TTYD_OPTS -u "$uid" -g "$gid" -p 2210 -t "$SSH_THEME" \
-    /opt/desktop/term.sh /opt/desktop/ssh-login.sh "$SSH_TARGET" &
+  # Several accounts share this pod: each tab logs in, so nobody gets a shell
+  # as someone else
+  ttyd "${TTYD_OPTS[@]}" -t fontSize=18 -p 2222 login &
 fi
+# The SSH terminals only run the ssh client, which asks for the account on the
+# target, so they run as an unprivileged account without a password
+id webterm >/dev/null 2>&1 || adduser -S -D -H -s /sbin/nologin webterm
+ssh_term() {  # ssh_term <port> <command...>
+  ttyd "${TTYD_OPTS[@]}" "${SSH_LOOK[@]}" -u "$(id -u webterm)" -g "$(id -g webterm)" -p "$1" \
+    /opt/desktop/term.sh "${@:2}" &
+}
+ssh_term 2210 /usr/bin/myssh tkcdc.taroko 22
+ssh_term 2211 /usr/bin/myssh tkadm.taroko 22100
+ssh_term 2212 /usr/bin/sshlkh lkhadm.lkh 22101
 
 # Any daemon exiting stops the container so K8s restarts it
 wait -n

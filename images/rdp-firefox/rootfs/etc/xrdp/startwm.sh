@@ -59,7 +59,7 @@ fi
 
 # Reopen Firefox if the user closes it, until this session's X server is gone
 while [ -S "/tmp/.X11-unix/X${dnum}" ]; do
-  firefox --new-instance about:blank &
+  firefox --new-instance &
   wait $!
   sleep 1
 done

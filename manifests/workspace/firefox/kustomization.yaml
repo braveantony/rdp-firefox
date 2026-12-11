@@ -1,0 +1,26 @@
+# Workspace with Firefox only: the desktop container, its Service and a
+# default account (k8suser / k8suser). manifests/workspace adds the apps to
+# it; your own kustomization.yaml can do the same by URL, without cloning:
+#
+#   resources:
+#   - https://github.com/braveantony/rdp-firefox//manifests/workspace/firefox?ref=v3.9-share
+#   components:
+#   - https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/vscode?ref=v3.9-share
+#
+# See docs/workspace-mode.md. The namespace must exist; it is shared with
+# other workloads, so it is not part of these manifests.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: taroko
+resources:
+- deployment.yaml
+- service.yaml
+# Replace it with your own accounts: a secretGenerator of the same name with
+# behavior: replace. The name gets a content hash, so new accounts roll the pod.
+secretGenerator:
+- name: workspace-users
+  files:
+  - users=users.txt
+images:
+- name: ghcr.io/braveantony/rdp-firefox
+  newTag: 3.9-share

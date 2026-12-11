@@ -1,8 +1,8 @@
 # Firefox 遠端桌面使用手冊
 
-適用映像檔：`ghcr.io/braveantony/rdp-firefox:3.8-share`（`:3.7-share` 另外沒有[工作區模式](workspace-mode.md)；`:3.6-share` 另外 `localhost:2210` 要另外設定 22100 埠，且多帳號時無法登入；`:3.5-share` 另外沒有桌面內的中文輸入法，中文只能貼上；`:3.4-share` 另外只有單一帳號）。安裝方式請見 [install.md](install.md)。
+適用映像檔：`ghcr.io/braveantony/rdp-firefox:3.9-share`（`:3.8-share` 的 Web 終端機只有 `localhost:2200`／`2210` 兩個、Firefox 沒有終端機書籤，預設帳號是 `bigred`；`:3.7-share` 另外沒有[工作區模式](workspace-mode.md)；`:3.6-share` 另外 `localhost:2210` 要另外設定 22100 埠，且多帳號時無法登入；`:3.5-share` 另外沒有桌面內的中文輸入法，中文只能貼上；`:3.4-share` 另外只有單一帳號）。安裝方式請見 [install.md](install.md)。
 
-這份手冊說明 kiosk 模式（登入後是全螢幕的 Firefox）；工作區模式的卡片和工具列見 [workspace-mode.md](workspace-mode.md)，其中第 1 節的連線與登入、輸入中文和 Web 終端機兩種模式都一樣。
+這份手冊說明 kiosk 模式（登入後是全螢幕的 Firefox）；工作區模式底部的 Dock 和快捷鍵見 [workspace-mode.md](workspace-mode.md)，其中第 1 節的連線與登入、輸入中文和 Web 終端機兩種模式都一樣。
 
 用 Windows 內建的「遠端桌面連線」登入後，畫面上只有一個全螢幕的 Firefox。多人可以同時連線，各自有獨立的桌面；需要時也可以把自己的桌面分享給別人看或一起操作。
 
@@ -11,7 +11,7 @@
 | 項目 | 值 |
 | --- | --- |
 | 電腦 | `192.168.11.64` |
-| 帳號 | 管理者發給你的帳號（單一帳號的環境通常是 `bigred`） |
+| 帳號 | 管理者發給你的帳號（單一帳號的環境通常是 `k8suser`） |
 | 密碼 | 管理者發給你的密碼 |
 
 1. 按 `Win+R`，輸入 `mstsc`，按 Enter，開啟「遠端桌面連線」。
@@ -44,21 +44,25 @@
 
 ## 3. Web 終端機
 
-在 Firefox 網址列輸入：
+Firefox 開啟時只有一個空白分頁。網址列下方的書籤列有四個書籤，按一下就開啟對應的終端機，也可以直接在網址列輸入網址：
 
-| 網址 | 內容 |
-| --- | --- |
-| `http://localhost:2200` | bash 終端機。只有一個帳號時直接以該帳號進入；有多個帳號時先出現 `login:`，輸入自己的帳號密碼 |
-| `http://localhost:2210` | 直接 SSH 到 `tkadm.taroko`（22100 埠，以 `myssh` 連線）。只有一個帳號時以該帳號登入；有多個帳號時先問「tkadm.taroko 的帳號:」，輸入你在 tkadm 上的帳號 |
+| 書籤 | 網址 | 內容 |
+| --- | --- | --- |
+| tkcdc | `http://localhost:2210` | SSH 到 `tkcdc.taroko`（22 埠） |
+| tkadm | `http://localhost:2211` | SSH 到 `tkadm.taroko`（22100 埠） |
+| lkhadm | `http://localhost:2212` | SSH 到 `lkhadm.lkh`（22101 埠） |
+| local-bash | `http://localhost:2222` | bash 終端機。只有一個帳號時直接以該帳號進入；有多個帳號時先出現 `login:`，輸入自己的帳號密碼 |
 
-- 每開一個分頁就是一個獨立的終端機，有自己的暫存家目錄，關掉分頁就刪除。例外是有多個帳號時的 `localhost:2200`：它用的是該帳號的家目錄，同一帳號開的多個分頁共用，關掉分頁後檔案還在，Pod 重建才清空。
+- SSH 終端機會先問「請輸入登入帳號 (Username):」，輸入你在那台主機上的帳號。帳號只能用英數字、`_`、`.`、`-`。
+- 在 bash 終端機裡也能自己連：`myssh <主機> [埠號]`，例如 `myssh tkadm.taroko 22100`；`sshlkh` 和 `myssh` 相同。
+- 每開一個分頁就是一個獨立的終端機，有自己的暫存家目錄，關掉分頁就刪除。例外是有多個帳號時的 `localhost:2222`：它用的是該帳號的家目錄，同一帳號開的多個分頁共用，關掉分頁後檔案還在，Pod 重建才清空。
 - 終端機只能在遠端桌面裡的 Firefox 開啟，從你自己電腦的瀏覽器連不到。
 - 有些組合鍵會先被 Firefox 攔截，例如 `Ctrl+W` 會關掉分頁。在 nano 裡可以改用功能鍵：`F2` 離開、`F3` 存檔、`F1` 說明。
 - 滑鼠滾輪可以往回看 10000 行輸出。
 - **貼上**請按 `Ctrl+Shift+V` 或 `Shift+Insert`（Mac 上是 `Control+Shift+V`）。`Ctrl+V`（Mac 的 `Cmd+V`）在終端機裡會被當成控制字元，不會貼上。
 - 輸入中文的方式和 Firefox 一樣：單獨按一下左 `Shift` 切換注音。
 
-![localhost:2200 終端機](images/04-terminal.png)
+![Web 終端機（舊版截圖，當時是 localhost:2200）](images/04-terminal.png)
 
 ## 4. 多人同時使用
 

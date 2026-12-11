@@ -1,0 +1,3 @@
+#!/bin/bash
+# sshlkh <host> [port]: the same as myssh, kept under the name people type.
+exec /usr/bin/myssh "$@"

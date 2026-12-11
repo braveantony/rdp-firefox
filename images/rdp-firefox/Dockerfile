@@ -6,7 +6,7 @@ LABEL org.opencontainers.image.source="https://github.com/braveantony/rdp-firefo
       org.opencontainers.image.licenses="MIT"
 
 # xrdp + xorgxrdp: every RDP login gets its own Xorg (xrdpdev driver), no VNC
-# python3, py3-gobject3, libwnck3, xprop: the workspace-mode desktop (RDP_MODE=workspace)
+# python3, py3-gobject3, py3-cairo, libwnck3, xprop: the workspace-mode desktop (RDP_MODE=workspace)
 RUN apk add --no-cache \
       xrdp xorgxrdp xorg-server xinit \
       openbox firefox \
@@ -16,7 +16,7 @@ RUN apk add --no-cache \
       fcitx5 fcitx5-chewing fcitx5-gtk3 \
       ttyd bash nano openssh-client openssl \
       tini tzdata musl-locales \
-      python3 py3-gobject3 libwnck3 xprop \
+      python3 py3-gobject3 py3-cairo libwnck3 xprop \
  && fc-cache -f \
  && dbus-uuidgen > /etc/machine-id \
  && mkdir -p -m 1777 /tmp/.X11-unix \
@@ -51,7 +51,7 @@ RUN sed -i '/^\[Xvnc\]/,$d' /etc/xrdp/xrdp.ini \
            -e 's/^KillDisconnected=false/KillDisconnected=true/' \
            -e 's/^DisconnectedTimeLimit=0/DisconnectedTimeLimit=120/' \
            -e 's/^Policy=Default/Policy=Separate/' /etc/xrdp/sesman.ini \
- && chmod +x /etc/xrdp/startwm.sh /opt/desktop/*.sh /usr/bin/myssh \
+ && chmod +x /etc/xrdp/startwm.sh /opt/desktop/*.sh /usr/bin/myssh /usr/bin/sshlkh \
  && chmod 644 /etc/ssh/ssh_config.d/tkadm.conf
 
 # SESSION_SHARE=1 builds the :<version>-share tag. Each session is then shared
@@ -70,7 +70,7 @@ RUN if [ "$SESSION_SHARE" = 1 ]; then \
       done; \
     fi
 
-# 3389 = RDP; the web terminals (2200 bash, 2210 SSH) listen on loopback only
+# 3389 = RDP; the web terminals (2210-2212 SSH, 2222 bash) listen on loopback only
 EXPOSE 3389
 
 ENTRYPOINT ["/sbin/tini", "--"]

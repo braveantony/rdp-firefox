@@ -1,18 +1,18 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: firefox-rdp
+  name: rdp-firefox
 spec:
   replicas: 1
   strategy:
     type: Recreate          # all RDP sessions live inside this one pod
   selector:
     matchLabels:
-      app: firefox-rdp
+      app: rdp-firefox
   template:
     metadata:
       labels:
-        app: firefox-rdp
+        app: rdp-firefox
     spec:
       affinity:
         nodeAffinity:         # 優先排到 worker；單節點叢集也能排到 control-plane
@@ -24,7 +24,7 @@ spec:
                 operator: DoesNotExist
       containers:
       - name: desktop
-        image: ghcr.io/braveantony/rdp-firefox:3.8-share
+        image: ghcr.io/braveantony/rdp-firefox:3.9-share
         imagePullPolicy: IfNotPresent
         # Runs as root: xrdp-sesman needs PAM and setuid to the login accounts.
         # Xorg, openbox and Firefox run as each account; the xrdp listener drops to user xrdp.
@@ -33,8 +33,6 @@ spec:
         env:
         - name: MAX_SESSIONS        # 同時連線上限；每個 session 約 0.5 CPU、0.5–1 GiB
           value: "4"
-        - name: SSH_TARGET          # 2210 終端機的 myssh 目標
-          value: "tkadm.taroko"
         ports:
         - name: rdp
           containerPort: 3389

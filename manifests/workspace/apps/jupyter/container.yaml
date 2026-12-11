@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rdp-firefox
+spec:
+  template:
+    spec:
+      containers:
+      # No xrdp here: JupyterLab starts when the desktop asks, and draws on its display.
+      # Runs as root: the launcher switches to the account that asked.
+      - name: jupyter
+        image: ghcr.io/braveantony/rdp-jupyter:0.2   # tested with rdp-firefox:3.9-share
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+        env:
+        - name: RDP_MODE
+          value: attached
+        - name: USERS_FILE
+          value: /etc/workspace/users
+        resources:
+          requests:
+            cpu: 200m
+            memory: "512Mi"
+          limits:
+            cpu: "4"
+            memory: "4Gi"
+        volumeMounts:
+        - name: users
+          mountPath: /etc/workspace
+          readOnly: true
+        - name: home
+          mountPath: /home
+        - name: run
+          mountPath: /run/rdp-workspace
+        - name: dshm
+          mountPath: /dev/shm

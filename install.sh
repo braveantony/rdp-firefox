@@ -1,23 +1,61 @@
 #!/usr/bin/env bash
-# rdp-firefox quick start for Kubernetes: one account, bigred / bigred.
+# rdp-firefox quick start for Kubernetes: one account, k8suser / k8suser.
 #
-#   curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.9-share/install.sh | bash
+#   curl -fsSL .../install.sh | bash -s -- --mode workspace                 # Firefox, VSCodium, JupyterLab
+#   curl -fsSL .../install.sh | bash -s -- --mode workspace --apps vscode   # Firefox and VSCodium
+#   curl -fsSL .../install.sh | bash -s -- --mode workspace --apps none     # Firefox only
 #
-# For several accounts or your own passwords, use the kustomize overlay in
-# manifests/multi-user instead (see docs/install.md).
+# Options:
+#   --mode kiosk|workspace  kiosk (default): a full-screen Firefox per login.
+#                           workspace: a home page with a card per tool and a Dock.
+#   --apps LIST             workspace only: the tools besides Firefox, comma-separated
+#                           from vscode,jupyter, or none (default: vscode,jupyter).
+#                           A tool left out gets no container, so its image is never pulled.
+#
+# For several accounts or your own passwords, use the kustomize overlays in the
+# repo instead (docs/install.md, docs/workspace-mode.md).
 #
 # Optional, mainly for testing:
-#   RDP_FIREFOX_REF    branch or tag of github.com/braveantony/rdp-firefox to deploy (default: main)
-#   RDP_FIREFOX_IMAGE  image to run instead of the one in manifests/base
-#   RDP_FIREFOX_RAW    where to fetch manifests/base from (default: raw.githubusercontent.com)
+#   RDP_FIREFOX_REF    branch or tag of github.com/braveantony/rdp-firefox to deploy (default: v3.9-share)
+#   RDP_FIREFOX_IMAGE  rdp-firefox image to run instead of the one in the manifests
+#   RDP_FIREFOX_RAW    where to fetch the manifests from (default: raw.githubusercontent.com)
 #
-# Uninstall: kubectl delete namespace web-workspace
+# Uninstall (taroko is shared with other workloads; do not delete the namespace):
+#   kubectl -n taroko delete deploy/rdp-firefox svc/rdp-firefox
+#   kubectl -n taroko delete secret -l app.kubernetes.io/part-of=rdp-firefox
 set -euo pipefail
 
 main() {
-  local ref=${RDP_FIREFOX_REF:-main}
+  local mode=kiosk apps="" apps_set=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --mode) [ $# -ge 2 ] || die "--mode needs kiosk or workspace"; mode=$2; shift 2 ;;
+      --mode=*) mode=${1#*=}; shift ;;
+      --apps) [ $# -ge 2 ] || die "--apps needs a list, e.g. vscode,jupyter or none"; apps=$2; apps_set=1; shift 2 ;;
+      --apps=*) apps=${1#*=}; apps_set=1; shift ;;
+      -h|--help) usage; exit 0 ;;
+      *) die "unknown option: $1 (see --help)" ;;
+    esac
+  done
+  case "$mode" in
+    kiosk) [ -z "$apps_set" ] || die "--apps only works with --mode workspace (kiosk mode has no app containers)" ;;
+    workspace) [ -n "$apps_set" ] || apps=vscode,jupyter ;;
+    *) die "--mode must be kiosk or workspace, not '$mode'" ;;
+  esac
+  local -a app_list=()
+  if [ "$mode" = workspace ] && [ "$apps" != none ]; then
+    local a
+    IFS=, read -r -a app_list <<< "$apps"
+    [ ${#app_list[@]} -gt 0 ] || die "--apps is empty; use none for Firefox only"
+    for a in "${app_list[@]}"; do
+      case "$a" in vscode|jupyter) ;; *) die "--apps: unknown app '$a' (choose from vscode, jupyter, or none)" ;; esac
+    done
+  fi
+
+  local ref=${RDP_FIREFOX_REF:-v3.9-share}
   local raw=${RDP_FIREFOX_RAW:-https://raw.githubusercontent.com/braveantony/rdp-firefox/$ref}
-  local ns=web-workspace
+  local ns=taroko secret
 
   need kubectl
   need curl
@@ -28,22 +66,35 @@ main() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
 
-  say "Fetching manifests/base ($ref)"
-  mkdir -p "$tmp/base"
-  local f
-  for f in kustomization.yaml namespace.yaml deployment.yaml service.yaml; do
-    curl -fsSL "$raw/manifests/base/$f" -o "$tmp/base/$f" || die "cannot download manifests/base/$f from $raw"
-  done
+  local base f
+  if [ "$mode" = kiosk ]; then
+    base=base secret=firefox-rdp-users
+    fetch manifests/base base kustomization.yaml deployment.yaml service.yaml
+  else
+    base=firefox secret=workspace-users
+    fetch manifests/workspace/firefox firefox kustomization.yaml deployment.yaml service.yaml users.txt
+    for a in "${app_list[@]}"; do
+      fetch "manifests/workspace/apps/$a" "apps/$a" kustomization.yaml container.yaml
+    done
+  fi
 
-  echo "bigred:bigred" > "$tmp/users.txt"
+  echo "k8suser:k8suser" > "$tmp/users.txt"
   {
     echo "apiVersion: kustomize.config.k8s.io/v1beta1"
     echo "kind: Kustomization"
     echo "namespace: $ns"
     echo "resources:"
-    echo "- base"
+    echo "- $base"
+    if [ ${#app_list[@]} -gt 0 ]; then
+      echo "components:"
+      for a in "${app_list[@]}"; do echo "- apps/$a"; done
+    fi
     echo "secretGenerator:"
-    echo "- name: firefox-rdp-users"
+    echo "- name: $secret"
+    [ "$mode" = kiosk ] || echo "  behavior: replace"
+    echo "  options:"
+    echo "    labels:"
+    echo "      app.kubernetes.io/part-of: rdp-firefox"
     echo "  files:"
     echo "  - users=users.txt"
     if [ -n "${RDP_FIREFOX_IMAGE:-}" ]; then
@@ -60,32 +111,71 @@ main() {
     fi
   } > "$tmp/kustomization.yaml"
 
-  say "Applying with kustomize"
+  # The namespace is shared with other workloads, so the manifests leave it out
+  kubectl get namespace "$ns" >/dev/null 2>&1 || kubectl create namespace "$ns"
+  if [ "$mode" = kiosk ]; then
+    say "Applying kiosk mode with kustomize"
+  else
+    say "Applying workspace mode with kustomize: Firefox${app_list[*]:+ and ${app_list[*]}}"
+  fi
   kubectl apply -k "$tmp"
-  say "Waiting for the pod (the first image pull is about 1 GB)"
-  kubectl -n "$ns" rollout status deploy/firefox-rdp --timeout=900s
+  say "Waiting for the pod (the first image pull is about 1 GB per container)"
+  kubectl -n "$ns" rollout status deploy/rdp-firefox --timeout=900s
 
   # Each account list gets a new hashed Secret name; drop the old ones
   local cur s
-  cur=$(kubectl -n "$ns" get deploy firefox-rdp \
+  cur=$(kubectl -n "$ns" get deploy rdp-firefox \
     -o jsonpath='{.spec.template.spec.volumes[?(@.name=="users")].secret.secretName}')
-  for s in $(kubectl -n "$ns" get secret -o name | grep '^secret/firefox-rdp-users-' || true); do
+  for s in $(kubectl -n "$ns" get secret -o name | grep -E '^secret/(firefox-rdp|workspace)-users-' || true); do
     [ "$s" = "secret/$cur" ] || kubectl -n "$ns" delete "$s"
   done
 
   local port ips
-  port=$(kubectl -n "$ns" get svc firefox-rdp -o jsonpath='{.spec.ports[0].nodePort}')
+  port=$(kubectl -n "$ns" get svc rdp-firefox -o jsonpath='{.spec.ports[0].nodePort}')
   ips=$(kubectl get nodes -o jsonpath='{range .items[*]}{.status.addresses[?(@.type=="InternalIP")].address}{" "}{end}')
 
   echo
-  say "rdp-firefox is ready"
+  say "rdp-firefox is ready ($mode mode)"
   echo "  Connect with Windows Remote Desktop (mstsc) to any node:"
   for f in $ips; do echo "    $f:$port"; done
-  echo "  On the xrdp login screen keep Session = Xorg and log in as bigred / bigred."
-  echo "  More accounts or other passwords: see manifests/multi-user (kustomize) in the repo."
-  echo "  Uninstall: kubectl delete namespace $ns"
+  echo "  On the xrdp login screen keep Session = Xorg and log in as k8suser / k8suser."
+  if [ "$mode" = kiosk ]; then
+    echo "  More accounts or other passwords: see manifests/multi-user (kustomize) in the repo."
+  else
+    echo "  Other accounts or tools: see docs/workspace-mode.md in the repo."
+  fi
+  echo "  Uninstall: kubectl -n $ns delete deploy/rdp-firefox svc/rdp-firefox"
+  echo "             kubectl -n $ns delete secret -l app.kubernetes.io/part-of=rdp-firefox"
 }
 
+# fetch <repo dir> <dir under $tmp> <file>...
+fetch() {
+  local from=$1 to=$2 f
+  shift 2
+  say "Fetching $from ($ref)"
+  mkdir -p "$tmp/$to"
+  for f in "$@"; do
+    curl -fsSL "$raw/$from/$f" -o "$tmp/$to/$f" || die "cannot download $from/$f from $raw"
+  done
+}
+
+usage() {
+  cat <<'EOF'
+Usage: install.sh [--mode kiosk|workspace] [--apps LIST]
+
+  --mode kiosk      a full-screen Firefox per login (default)
+  --mode workspace  a home page with a card per tool and a Dock
+  --apps LIST       workspace only: tools besides Firefox, comma-separated from
+                    vscode,jupyter, or none for Firefox only (default: vscode,jupyter).
+                    A tool left out gets no container; its image is never pulled.
+
+Examples:
+  install.sh
+  install.sh --mode workspace
+  install.sh --mode workspace --apps vscode
+  install.sh --mode workspace --apps none
+EOF
+}
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is required"; }
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
