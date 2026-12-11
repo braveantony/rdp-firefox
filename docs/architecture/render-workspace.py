@@ -99,80 +99,82 @@ def draw_circle(cx, cy, n, color):
 
 # ---------------------------------------------------------------- left diagram
 out.append(f'<rect x="0" y="0" width="{W}" height="{H}" fill="{BG}"/>')
-text(20, 30, "rdp-firefox 工作區模式：一個 Pod、一套 xrdp", 22, HEAD, True)
+text(20, 30, "rdp-firefox 3.9-share 工作區模式：一個 Pod、一套 xrdp", 22, HEAD, True)
 
 box("client", 328, 48, 548, 90, "RDP 用戶端（mstsc）")
 
-# namespace web-workspace
-frame(20, 112, 900, 736, "namespace web-workspace", "ns", 20, lx=36, ly=154)
-box("svc", 318, 126, 558, 166, "Service NodePort 30389")
-frame(32, 180, 888, 722, "Pod", "pod", 19, lx=48, ly=204)
+# namespace taroko
+frame(20, 112, 900, 736, "namespace taroko", "ns", 20, lx=36, ly=154)
+box("svc", 268, 126, 608, 166, "Service rdp-firefox NodePort 30389", fs=17)
+frame(32, 180, 888, 722, "Pod（Deployment rdp-firefox）", "pod", 19, lx=48, ly=204)
 
 # desktop container
 frame(44, 216, 876, 510, "desktop（rdp-firefox）", "container", 18, lx=58, ly=240)
-box("ttyd2200", 104, 252, 220, 292, "ttyd :2200")
 box("xrdp", 380, 252, 496, 292, "xrdp :3389")
 box("sesman", 548, 252, 676, 292, "xrdp-sesman")
-box("ttyd2210", 712, 252, 828, 292, "ttyd :2210")
+box("ttyd", 712, 252, 828, 292, "ttyd ×4")
 frame(90, 312, 790, 496, "桌面 session", "session", 18, lx=106, ly=352)
 box("openbox", 250, 326, 350, 366, "openbox")
 box("fcitx5", 370, 326, 460, 366, "fcitx5")
 box("firefox", 676, 326, 776, 366, "Firefox")
 box("xorg", 104, 384, 776, 424, "Xorg :N")
-box("btn", 405, 442, 505, 482, "卡片畫面")
-box("bar", 530, 442, 620, 482, "工具列")
+box("cards", 300, 442, 510, 482, "首頁：每個工具一張卡片", fs=17)
+box("dock", 530, 442, 770, 482, "Dock：Ctrl+Alt+1/2/3", fs=17)
 
-# jupyter container (left), vscode container (right)
-frame(90, 528, 350, 708, "jupyter（rdp-jupyter）", "container", 18, lx=104, ly=554)
+# jupyter container (left), vscode container (right): each one optional
+frame(90, 528, 350, 708, "jupyter（可選）", "container", 18, lx=104, ly=554)
 box("l2", 236, 566, 336, 606, "啟動服務")
 box("jup", 104, 654, 336, 694, "JupyterLab Desktop")
-frame(560, 528, 800, 708, "vscode（rdp-vscode）", "container", 18, lx=574, ly=554)
+frame(560, 528, 800, 708, "vscode（可選）", "container", 18, lx=574, ly=554)
 box("l1", 574, 566, 674, 606, "啟動服務")
 box("vsc", 574, 654, 724, 694, "VSCodium")
 # shared resources
 box("sock", 377, 558, 533, 614, None, fs=17, lines=["通訊目錄", "（unix socket）"])
 box("home", 405, 654, 505, 694, "/home")
 
-# namespace taroko
-frame(20, 750, 900, 946, "namespace taroko", "ns", 20, lx=36, ly=780)
-box("svc2", 656, 864, 876, 904, "Service tkadm :22100", fs=17)
-frame(196, 792, 600, 932, "Pod tkadm", "pod", 19, lx=210, ly=816)
-frame(210, 828, 394, 918, "dkreg", "container", 18, lx=224, ly=852)
-box("registry", 224, 864, 380, 904, "registry :5000")
-frame(408, 828, 586, 918, "tkadm", "container", 18, lx=422, ly=852)
-box("sshd", 422, 864, 572, 904, "sshd :22100")
+# how the tools are chosen at deploy time
+frame(20, 750, 570, 946, "部署時選工具", "pod", 19, lx=36, ly=780)
+box("deploy", 36, 796, 554, 930, None, fs=16, lines=[
+    "install.sh --mode workspace --apps vscode,jupyter",
+    "--apps vscode、jupyter 或 none（只有 Firefox）",
+    "kustomization.yaml：firefox ＋ apps/vscode、apps/jupyter",
+    "沒選的工具不部署 container、不下載映像檔",
+    "--mode kiosk（預設）是另一種模式：全螢幕 Firefox"])
+
+# SSH hosts the web terminals and VSCodium reach (deployed separately)
+frame(590, 750, 900, 946, "SSH 主機", "pod", 19, lx=756, ly=780)
+box("ssh", 610, 820, 880, 930, None, fs=16, lines=[
+    "tkcdc.taroko:22", "tkadm.taroko:22100", "lkhadm.lkh:22101"])
 
 # ---------------------------------------------------------------- paths
 path("1a client-svc", PURPLE, [(438, 90), (438, 126)])
 path("1b svc-xrdp", PURPLE, [(438, 166), (438, 252)])
 path("2a xrdp-sesman", PURPLE, [(496, 272), (548, 272)])
 path("2b sesman-xorg", PURPLE, [(612, 292), (612, 384)])
-path("6 vsc-xorg", PURPLE, [(724, 674), (814, 674), (814, 404), (776, 404)])
-path("6 jup-xorg", PURPLE, [(104, 674), (66, 674), (66, 404), (104, 404)])
-path("4a btn-sock", GREEN, [(455, 482), (455, 558)])
-path("4b sock-l1", GREEN, [(533, 586), (574, 586)])
-path("4c sock-l2", GREEN, [(377, 586), (336, 586)])
-path("5 l1-vsc", GREEN, [(624, 606), (624, 654)])
-path("5 l2-jup", GREEN, [(286, 606), (286, 654)])
-path("7a ff-ttyd", GREEN, [(744, 326), (744, 292)])
-path("7b ttyd-svc2", GREEN, [(828, 272), (850, 272), (850, 864)])
-path("7c svc2-sshd", GREEN, [(656, 884), (572, 884)])
-path("7d vsc-svc2", GREEN, [(700, 694), (700, 864)])
+path("8 vsc-xorg", PURPLE, [(724, 674), (814, 674), (814, 404), (776, 404)])
+path("8 jup-xorg", PURPLE, [(104, 674), (66, 674), (66, 404), (104, 404)])
+path("6a cards-sock", GREEN, [(455, 482), (455, 558)])
+path("6b sock-l1", GREEN, [(533, 586), (574, 586)])
+path("6c sock-l2", GREEN, [(377, 586), (336, 586)])
+path("7 l1-vsc", GREEN, [(624, 606), (624, 654)])
+path("7 l2-jup", GREEN, [(286, 606), (286, 654)])
+path("4 ff-ttyd", GREEN, [(744, 326), (744, 292)])
+path("5 ttyd-ssh", GREEN, [(828, 272), (850, 272), (850, 820)])
+path("9 vsc-ssh", GREEN, [(700, 694), (700, 820)])
 
 circle(572, 69, 1, PURPLE)
 circle(356, 272, 1, PURPLE)
 circle(522, 244, 2, PURPLE)
 circle(586, 346, 2, PURPLE)
-circle(381, 462, 3, PURPLE)
+circle(276, 462, 3, PURPLE)
 circle(482, 534, 6, GREEN)
 circle(650, 630, 7, GREEN)
 circle(260, 630, 7, GREEN)
 circle(762, 630, 8, PURPLE)
 circle(128, 630, 8, PURPLE)
 circle(652, 346, 4, GREEN)
-circle(726, 808, 9, GREEN)
-circle(824, 808, 5, GREEN)
-circle(628, 856, 5, GREEN)
+circle(726, 774, 9, GREEN)
+circle(876, 776, 5, GREEN)
 
 draw_paths()
 for c in circles:
@@ -193,14 +195,14 @@ for i, (col, s) in enumerate([(PURPLE, "畫面：RDP 進來、視窗畫到 Xorg"
 
 steps = [
     (1, PURPLE, "RDP 連線進來", ["mstsc → 節點 IP:30389 → xrdp :3389"]),
-    (2, PURPLE, "登入並啟動桌面", ["xrdp-sesman 驗證帳號，啟動 Xorg :N"]),
-    (3, PURPLE, "桌面先顯示三張卡片", ["tkadm、VSCodium、JupyterLab；之後用工具列切換"]),
-    (4, GREEN, "按 tkadm", ["Firefox 開啟 http://localhost:2210，接到 ttyd :2210"]),
-    (5, GREEN, "連到 tkadm", ["ttyd 執行 ssh → tkadm.taroko:22100 的 sshd"]),
-    (6, GREEN, "按 VSCodium 或 JupyterLab", ["請求經 unix socket 送到該 container 的啟動服務"]),
+    (2, PURPLE, "登入並啟動桌面", ["xrdp-sesman 驗證帳號，每個帳號一個 Xorg :N"]),
+    (3, PURPLE, "首頁：每個工具一張卡片", ["只有部署了的工具才有卡片；按卡片開啟"]),
+    (4, GREEN, "Firefox 與 Web 終端機", ["一個空白分頁，書籤列四個書籤接到 ttyd"]),
+    (5, GREEN, "終端機 SSH 到主機", ["tkcdc、tkadm、lkhadm；local-bash 在 Pod 內"]),
+    (6, GREEN, "開 VSCodium 或 JupyterLab", ["卡片、Dock 或快捷鍵，請求經 unix socket 送出"]),
     (7, GREEN, "啟動服務開啟程式", ["以登入者的身分執行，程式留在自己的 container"]),
-    (8, PURPLE, "視窗畫回桌面", ["VSCodium、JupyterLab Desktop 畫在 desktop 的 Xorg :N"]),
-    (9, GREEN, "VSCodium 連到 tkadm", ["Remote-SSH → tkadm.taroko:22100 的 sshd"]),
+    (8, PURPLE, "視窗畫回桌面", ["底部細條 Dock 切換工具，可固定或自動隱藏"]),
+    (9, GREEN, "VSCodium 連到主機", ["Remote-SSH → 叢集裡的 SSH 主機"]),
 ]
 # uniform row height; long lines verified in the rendered PNG (estimator is conservative)
 y = 136
@@ -216,6 +218,7 @@ for n, col, l1, l2 in steps:
 assert y <= 872, y
 out.append(f'<path d="M 952,872 L 1398,872" stroke="#e2e2e5" stroke-width="1"/>')
 text(952, 900, "整個 Pod 只有 desktop 這個 container 有 xrdp", 15, SUB)
+text(952, 926, "SSH 主機另外部署，本 repo 不提供", 15, SUB)
 
 # ---------------------------------------------------------------- checks
 errs = []
