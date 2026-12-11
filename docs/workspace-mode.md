@@ -82,7 +82,7 @@ Firefox 開啟時只有一個空白分頁，書籤列有四個書籤，對應四
 
 ### 部署步驟
 
-只是想試用時，一行指令就能裝，帳號 `bigred`、密碼 `bigred`：
+只是想試用時，一行指令就能裝，帳號 `k8suser`、密碼 `k8suser`：
 
 ```bash
 kubectl create namespace taroko   # 已經有就跳過

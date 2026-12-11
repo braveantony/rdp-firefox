@@ -26,7 +26,7 @@ if [ -s "$USERS_FILE" ]; then
   grep -vE '^[[:space:]]*(#|$)' "$USERS_FILE" > "$accounts" || true
 else
   : "${RDP_PASSWORD:?set RDP_PASSWORD or mount a users file at $USERS_FILE}"
-  printf '%s:%s\n' "${RDP_USER:-bigred}" "$RDP_PASSWORD" > "$accounts"
+  printf '%s:%s\n' "${RDP_USER:-k8suser}" "$RDP_PASSWORD" > "$accounts"
 fi
 unset RDP_PASSWORD
 

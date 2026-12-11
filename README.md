@@ -56,7 +56,7 @@ kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspac
 kubectl -n taroko get pod -w
 ```
 
-用遠端桌面連線到 `<節點 IP>:30389`，帳號 `bigred`、密碼 `bigred`。節點 IP 用 `kubectl get nodes -o wide` 查，看 `INTERNAL-IP` 欄，任一個節點都可以。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是三張卡片：
+用遠端桌面連線到 `<節點 IP>:30389`，帳號 `k8suser`、密碼 `k8suser`。節點 IP 用 `kubectl get nodes -o wide` 查，看 `INTERNAL-IP` 欄，任一個節點都可以。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是三張卡片：
 
 ![登入後的三張卡片](docs/images/workspace-01-home.png)
 
@@ -72,7 +72,7 @@ kubectl -n taroko get pod -w
 curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/install.sh | bash
 ```
 
-腳本會部署到 namespace `taroko`（沒有就建立），完成後印出每個節點的連線位址。用遠端桌面連線到 `<節點 IP>:30389`，帳號 `bigred`、密碼 `bigred`。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是全螢幕的 Firefox：
+腳本會部署到 namespace `taroko`（沒有就建立），完成後印出每個節點的連線位址。用遠端桌面連線到 `<節點 IP>:30389`，帳號 `k8suser`、密碼 `k8suser`。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是全螢幕的 Firefox：
 
 ![全螢幕的 Firefox](docs/images/03-firefox.png)
 
@@ -85,7 +85,7 @@ curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/instal
 | 變數 | 預設值 | 說明 |
 | --- | --- | --- |
 | `USERS_FILE` | `/etc/firefox-rdp/users` | 帳號檔案，一行一個 `帳號:密碼`；Kubernetes 上由 Secret 掛載（kiosk 模式是 `firefox-rdp-users-*`；工作區模式是 `workspace-users-*`，路徑設成 `/etc/workspace/users`）。檔案存在且非空時忽略下面兩個變數 |
-| `RDP_USER` | `bigred` | 沒有帳號檔案時的登入帳號（UID 1000） |
+| `RDP_USER` | `k8suser` | 沒有帳號檔案時的登入帳號（UID 1000） |
 | `RDP_PASSWORD` | — | 沒有帳號檔案時的登入密碼（此時必填） |
 | `MAX_SESSIONS` | `4` | 可同時存在的桌面數上限；加入別人桌面的連線不占名額。只能分享編號 10～19 的桌面，設超過 10 時，多出來的桌面無法分享 |
 | `RDP_MODE` | `kiosk` | `kiosk`：登入後是全螢幕的 Firefox；`workspace`：[工作區模式](docs/workspace-mode.md) |
@@ -123,7 +123,7 @@ SSH 終端機會先問「請輸入登入帳號 (Username):」，帳號只接受�
 ## Known Limitations
 
 - **兩種模式不能裝在同一個叢集。** kiosk 模式和工作區模式都用 NodePort `30389` 和 Service 名稱 `rdp-firefox`，也都裝在 namespace `taroko`。
-- **預設的帳號密碼是公開的。** 兩種模式的一行指令都建立 `bigred`／`bigred`，只適合測試；正式使用前請換成自己的帳號密碼。
+- **預設的帳號密碼是公開的。** 兩種模式的一行指令都建立 `k8suser`／`k8suser`，只適合測試；正式使用前請換成自己的帳號密碼。
 - **所有桌面都在同一個 Pod 裡。** 升級、修改帳號或節點故障讓 Pod 重建時，所有使用中的連線都會中斷。
 - **同時最多 4 個桌面。** 所有帳號合計，用 `MAX_SESSIONS` 調整。斷線後還沒關閉的桌面也算在內：kiosk 模式保留 2 分鐘，工作區模式預設保留 8 小時。
 - **檔案帶不回本機。** 映像檔關閉了遠端桌面的磁碟與音效重新導向，所以桌面裡下載的檔案無法透過磁碟對應拿回自己的電腦，也沒有聲音。

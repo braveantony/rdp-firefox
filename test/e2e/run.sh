@@ -1,8 +1,8 @@
 #!/bin/bash
 # End-to-end test on a throwaway kind cluster:
-#   1. quick start: install.sh from this checkout, log in as bigred / bigred
+#   1. quick start: install.sh from this checkout, log in as k8suser / k8suser
 #   2. multi-user:  kubectl apply -k manifests/multi-user, log in as alice and bob,
-#                   and check that bigred is no longer accepted
+#                   and check that k8suser is no longer accepted
 # Logins go through the xrdp login screen with FreeRDP (see client/).
 #
 # Needs podman, kind and kubectl. Settings (environment variables):
@@ -26,7 +26,7 @@ bad() { printf 'FAIL  %s\n' "$*"; fail=1; }
 say() { printf '\n==> %s\n' "$*"; }
 
 cleanup() {
-  podman rm -f -t 0 e2e-bigred e2e-alice e2e-bob e2e-old >/dev/null 2>&1
+  podman rm -f -t 0 e2e-k8suser e2e-alice e2e-bob e2e-old >/dev/null 2>&1
   [ -z "${pf:-}" ] || kill "$pf" 2>/dev/null
   if [ "${E2E_KEEP:-0}" = 1 ]; then
     echo "cluster kept: KUBECONFIG=$KUBECONFIG kind delete cluster --name $cluster"
@@ -106,9 +106,9 @@ else
   bad "install.sh"; exit 1
 fi
 forward
-login bigred bigred bigred
-expect_sessions "bigred" "quick start: bigred / bigred logs in"
-podman rm -f -t 0 e2e-bigred >/dev/null
+login k8suser k8suser k8suser
+expect_sessions "k8suser" "quick start: k8suser / k8suser logs in"
+podman rm -f -t 0 e2e-k8suser >/dev/null
 
 say "2. Multi-user (manifests/multi-user)"
 overlay=$out/overlay   # kustomize only accepts relative paths to a base
@@ -127,8 +127,8 @@ rm -rf "$overlay"
 forward
 login alice alice ChangeMe-alice
 login bob bob ChangeMe-bob
-login old bigred bigred
-expect_sessions "alice bob" "multi-user: alice and bob log in, bigred is rejected"
+login old k8suser k8suser
+expect_sessions "alice bob" "multi-user: alice and bob log in, k8suser is rejected"
 
 echo
 if [ $fail = 0 ]; then echo "ALL PASSED"; else echo "SOME CHECKS FAILED (see $out)"; fi

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rdp-firefox quick start for Kubernetes: one account, bigred / bigred.
+# rdp-firefox quick start for Kubernetes: one account, k8suser / k8suser.
 #
 #   curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/install.sh | bash
 #
@@ -37,7 +37,7 @@ main() {
     curl -fsSL "$raw/manifests/base/$f" -o "$tmp/base/$f" || die "cannot download manifests/base/$f from $raw"
   done
 
-  echo "bigred:bigred" > "$tmp/users.txt"
+  echo "k8suser:k8suser" > "$tmp/users.txt"
   {
     echo "apiVersion: kustomize.config.k8s.io/v1beta1"
     echo "kind: Kustomization"
@@ -88,7 +88,7 @@ main() {
   say "rdp-firefox is ready"
   echo "  Connect with Windows Remote Desktop (mstsc) to any node:"
   for f in $ips; do echo "    $f:$port"; done
-  echo "  On the xrdp login screen keep Session = Xorg and log in as bigred / bigred."
+  echo "  On the xrdp login screen keep Session = Xorg and log in as k8suser / k8suser."
   echo "  More accounts or other passwords: see manifests/multi-user (kustomize) in the repo."
   echo "  Uninstall: kubectl -n $ns delete deploy/rdp-firefox svc/rdp-firefox"
   echo "             kubectl -n $ns delete secret -l app.kubernetes.io/part-of=rdp-firefox"
