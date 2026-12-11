@@ -1,16 +1,18 @@
 #!/usr/bin/python3
-"""Workspace mode desktop: the dock that switches between the tools.
+"""Workspace mode desktop: the home page (one card per tool) and the dock.
 
   workspace.py            run the desktop (started by session.sh)
   workspace.py windows    print "name<TAB>active|-<TAB>WxH<TAB>class" for every window;
                           name is the tool's id, or the window class for other windows
 
-Firefox opens by itself once per desktop. Clicking an icon in the dock, or
-Ctrl+Alt+<its number> (openbox writes the number into the control pipe),
-switches to the tool's window, or starts the tool when it has none.
+After login the home page shows a card per deployed tool; nothing opens by
+itself. Clicking a card, an icon in the dock, or Ctrl+Alt+<its number>
+(openbox writes the number into the control pipe) switches to the tool's
+window, or starts the tool when it has none.
 
 The dock hides itself (core.Dock): the tools fill the whole screen, and the
 dock comes up over their bottom when the pointer rests on the bottom edge.
+On the home page it stays hidden unless called that way: the cards do its job.
 It is drawn by hand: a rounded panel of icons, a dot under each open tool,
 a bubble with the name over the icon under the pointer.
 """
@@ -19,6 +21,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 
 import cairo
 import gi
@@ -37,18 +40,49 @@ import core  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 START_TIMEOUT = 180   # seconds a tool may take to show its window
 CONTROL = "workspace-ctl"        # pipe in the session dir, written by the shortcuts
-FIREFOX_OPENED = "firefox-opened"  # marker in the session dir
 POINTER_POLL = 100    # ms between looks at the pointer
 FAILED_PEEK = 5       # s the dock shows a tool that failed to start
 BOUNCE = 0.9          # s per hop of a starting tool's icon
 FRAME = 40            # ms between frames while an icon hops
 
-# The home window behind the tools (seen only when none is open)
+CARD_ICON = 128
+CARD = 320
+
+# The home page behind the tools. Light first; .dark overrides.
 CSS = b"""
 window.ws { background-color: #f4f4f1; color: #1f2328; font-family: "DejaVu Sans"; }
 window.ws.dark { background-color: #1e1f22; color: #e8e8e6; }
-.empty { font-size: 20px; color: #5f6670; }
-.dark .empty { color: #a0a6ad; }
+
+.ws button { background-image: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;
+  color: inherit; padding: 0; outline-color: #1f5fbf; outline-width: 2px; outline-offset: 4px; }
+.dark button { outline-color: #7fb0ff; }
+
+button.card { background-color: #ffffff; border: 1px solid #d9d9d3; border-radius: 12px;
+  font-size: 32px; font-weight: bold; }
+button.card:hover { border-color: #1f5fbf; box-shadow: inset 0 0 0 1px #1f5fbf; }
+button.card:active { background-color: #e6edf9; }
+button.card.starting { color: #5f6670; }
+button.card.starting image { opacity: 0.35; }
+button.card.failed { border-color: #1f2328; box-shadow: inset 0 0 0 1px #1f2328; }
+.dark button.card { background-color: #2a2c30; border-color: #3c3f45; }
+.dark button.card:hover { border-color: #7fb0ff; box-shadow: inset 0 0 0 1px #7fb0ff; }
+.dark button.card:active { background-color: #363b45; }
+.dark button.card.starting { color: #a0a6ad; }
+.dark button.card.failed { border-color: #e8e8e6; box-shadow: inset 0 0 0 1px #e8e8e6; }
+
+.badge { background-color: #1f2328; color: #ffffff; border-radius: 16px;
+  min-width: 32px; min-height: 32px; font-size: 20px; font-weight: bold; }
+.dark .badge { background-color: #e8e8e6; color: #1e1f22; }
+
+progressbar trough { min-height: 4px; min-width: 128px; border: none; border-radius: 2px; background-color: #d9d9d3; }
+progressbar progress { min-height: 4px; border: none; border-radius: 2px; background-color: #1f5fbf; }
+.dark progressbar trough { background-color: #3c3f45; }
+.dark progressbar progress { background-color: #7fb0ff; }
+
+button.toggle { background-color: transparent; border: 1px solid #d9d9d3; border-radius: 12px; font-size: 20px; }
+button.toggle:hover { border-color: #1f5fbf; }
+.dark button.toggle { border-color: #3c3f45; }
+.dark button.toggle:hover { border-color: #7fb0ff; }
 """
 
 # Dock colours (r, g, b, a). The panel is see-through over a blurred copy of
@@ -65,6 +99,7 @@ LOOK = {
 BADGE = (0.92, 0.2, 0.2, 1)
 TOGGLE_GLYPH = {"light": "☾", "dark": "☀"}          # what a press switches to
 TOGGLE_TIP = {"light": "切換成深色", "dark": "切換成淺色"}
+PIN_TIP = {"pinned": "固定顯示 · 按一下改成自動隱藏", "autohide": "自動隱藏 · 按一下改成固定顯示"}
 FONT = "DejaVu Sans, WenQuanYi Zen Hei"
 
 
@@ -119,18 +154,22 @@ class Desktop:
         self.display = core.display_name(os.environ.get("DISPLAY"))
         self.theme_file = os.path.join(GLib.get_user_config_dir(), "rdp-workspace", "theme")
         self.theme = core.load_theme(self.theme_file)
+        self.mode_file = os.path.join(GLib.get_user_config_dir(), "rdp-workspace", "dock")
+        self.mode = core.load_choice(self.mode_file, core.DOCK_MODES)
         self.offered = ()      # tools with an icon, in dock order
         self.numbers = {}      # tool id -> shortcut number
         self.states = {}       # tool id -> one of core.STATES
         self.starting = {}     # tool id -> GLib timeout source
         self.failed = set()
-        self.dock = core.Dock()
+        self.dock = core.Dock(pinned=self.mode == "pinned")
         self.geometry = core.Geometry(0)
         self.introduced = False  # the dock showed itself once a tool was up
-        self.hover = None        # tool index or "toggle" under the pointer
+        self.hover = None        # tool index or button name under the pointer
         self.pressed = None
         self.backdrop = None     # blurred copy of the screen behind the panel
         self.animation = None
+        self.pulsing = None
+        self.cards = {}          # tool id -> widgets of its card
         self.icons = {t.id: GdkPixbuf.Pixbuf.new_from_file_at_size(
             os.path.join(HERE, t.icon), core.Geometry.ICON, core.Geometry.ICON) for t in core.TOOLS}
 
@@ -154,7 +193,6 @@ class Desktop:
         self.listen()
         # An attached container may serve its socket only after the desktop is up
         GLib.timeout_add_seconds(2, lambda: self.refresh() or True)
-        self.open_firefox_once()
         self.pointer = Gdk.Display.get_default().get_default_seat().get_pointer()
         GLib.timeout_add(POINTER_POLL, self.follow_pointer)
 
@@ -172,11 +210,59 @@ class Desktop:
         return win
 
     def build_home(self):
-        """The desktop behind the tools; seen only when every tool is closed."""
+        """The home page behind the tools: a card per deployed tool, and the
+        theme toggle at the top right. Seen after login and whenever no tool
+        window covers it."""
         win = self.window("workspace-home", Gdk.WindowTypeHint.DESKTOP)
-        self.empty = Gtk.Label()
-        self.empty.get_style_context().add_class("empty")
-        win.add(self.empty)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=32)
+        row.set_halign(Gtk.Align.CENTER)
+        row.set_valign(Gtk.Align.CENTER)
+        for t in core.TOOLS:
+            image = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(
+                os.path.join(HERE, t.icon), CARD_ICON, CARD_ICON))
+            label = Gtk.Label(label=t.label)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=40)
+            box.set_valign(Gtk.Align.CENTER)
+            box.pack_start(image, False, False, 0)
+            box.pack_start(label, False, False, 0)
+            progress = Gtk.ProgressBar()
+            progress.set_halign(Gtk.Align.CENTER)
+            progress.set_valign(Gtk.Align.END)
+            progress.set_margin_bottom(24)
+            progress.set_no_show_all(True)
+            badge = Gtk.Label(label="!")
+            badge.get_style_context().add_class("badge")
+            badge.set_halign(Gtk.Align.END)
+            badge.set_valign(Gtk.Align.START)
+            badge.set_margin_top(16)
+            badge.set_margin_end(16)
+            badge.set_no_show_all(True)
+            overlay = Gtk.Overlay()
+            overlay.add(box)
+            overlay.add_overlay(progress)
+            overlay.add_overlay(badge)
+            button = Gtk.Button()
+            button.add(overlay)
+            button.set_size_request(CARD, CARD)
+            button.get_style_context().add_class("card")
+            button.connect("clicked", lambda _b, tool=t: self.activate(tool))
+            button.set_no_show_all(True)
+            overlay.show_all()
+            row.pack_start(button, False, False, 0)
+            self.cards[t.id] = dict(button=button, progress=progress, badge=badge)
+        self.home_toggle = Gtk.Button()
+        self.home_toggle.get_style_context().add_class("toggle")
+        self.home_toggle.set_size_request(48, 48)
+        self.home_toggle.get_accessible().set_name("切換深色與淺色")
+        self.home_toggle.connect("clicked", lambda *_: self.toggle_theme())
+        self.home_toggle.set_halign(Gtk.Align.END)
+        self.home_toggle.set_valign(Gtk.Align.START)
+        self.home_toggle.set_margin_top(24)
+        self.home_toggle.set_margin_end(24)
+        overlay = Gtk.Overlay()
+        overlay.add(row)
+        overlay.add_overlay(self.home_toggle)
+        win.add(overlay)
         return win
 
     def build_bar(self):
@@ -193,7 +279,7 @@ class Desktop:
         area.connect("button-press-event", self.on_press)
         area.connect("button-release-event", self.on_release)
         win.add(area)
-        win.connect("realize", lambda *_: self.shape())
+        win.connect("realize", lambda *_: (self.shape(), self.reserve()))
         return win
 
     # ---- layout --------------------------------------------------------
@@ -211,6 +297,7 @@ class Desktop:
     def layout(self):
         width, height = self.screen_size()
         self.home.move(0, 0)
+        self.home.set_size_request(width, height)
         self.home.resize(width, height)
         w, h = self.geometry.size
         self.bar.set_size_request(w, h)
@@ -220,6 +307,21 @@ class Desktop:
         px, py, pw, _ = self.geometry.panel
         self.dock.place(height, x + px, x + px + pw, y + py)
         self.shape()
+        self.reserve()
+
+    def reserve(self):
+        """Pinned, the window manager keeps maximized tools above the panel
+        (a strut); auto-hide, they take the whole screen and the dock comes
+        over them."""
+        gdk_window = self.bar.get_window()
+        if gdk_window is None:
+            return
+        g = self.geometry
+        height = g.PANEL + g.BELOW if self.mode == "pinned" else 0
+        value = core.strut(self.screen_size()[0], height)
+        for prop, cells in (("_NET_WM_STRUT_PARTIAL", value), ("_NET_WM_STRUT", ", ".join(value.split(", ")[:4]))):
+            subprocess.run(["xprop", "-id", str(gdk_window.get_xid()), "-f", prop, "32c", "-set", prop, cells],
+                           check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def shape(self):
         """Only the panel, and the bubble while it shows, belong to the
@@ -243,8 +345,10 @@ class Desktop:
     # ---- drawing -------------------------------------------------------
 
     def tip(self):
-        if self.hover == "toggle":
+        if self.hover == "theme":
             return TOGGLE_TIP[self.theme]
+        if self.hover == "pin":
+            return PIN_TIP[self.mode]
         if isinstance(self.hover, int) and self.hover < len(self.offered):
             t = self.offered[self.hover]
             return core.tooltip(t.label, self.states.get(t.id, "closed"), self.numbers[t.id])
@@ -258,8 +362,8 @@ class Desktop:
         cr = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1))
         tw, th = text_layout(cr, text, 13).get_pixel_size()
         w, h = tw + 24, th + 12
-        tools, toggle = self.geometry.centres()
-        cx = toggle if self.hover == "toggle" else tools[self.hover]
+        tools, buttons = self.geometry.centres()
+        cx = buttons[self.hover] if self.hover in buttons else tools[self.hover]
         x = min(max(cx - w // 2, 2), self.geometry.size[0] - w - 2)
         return x, self.geometry.ABOVE - h - 9, w, h
 
@@ -286,7 +390,7 @@ class Desktop:
         cr.set_line_width(1)
         cr.stroke()
 
-        tools, toggle = g.centres()
+        tools, buttons = g.centres()
         top = py + 8
         for i, t in enumerate(self.offered):
             cx, state = tools[i], self.states.get(t.id, "closed")
@@ -317,14 +421,16 @@ class Desktop:
         cr.stroke()
 
         cy = py + ph // 2 - 2
-        if self.hover == "toggle":
-            cr.set_source_rgba(*look["hover"])
-            cr.arc(toggle, cy, 18, 0, 2 * math.pi)
-            cr.fill()
+        for name, bx in buttons.items():
+            if self.hover == name:
+                cr.set_source_rgba(*look["hover"])
+                cr.arc(bx, cy, 18, 0, 2 * math.pi)
+                cr.fill()
+        self.draw_pin(cr, buttons["pin"], cy, look)
         layout = text_layout(cr, TOGGLE_GLYPH[self.theme], 20)
         lw, lh = layout.get_pixel_size()
         cr.set_source_rgba(*look["text"])
-        cr.move_to(toggle - lw / 2, cy - lh / 2)
+        cr.move_to(buttons["theme"] - lw / 2, cy - lh / 2)
         PangoCairo.show_layout(cr, layout)
 
         bubble = self.bubble_box()
@@ -346,6 +452,30 @@ class Desktop:
             cr.move_to(x + 12, y + 6)
             PangoCairo.show_layout(cr, layout)
         return True
+
+    def draw_pin(self, cr, x, y, look):
+        """A push pin: upright and filled when pinned, tilted and hollow
+        when the dock hides itself."""
+        cr.save()
+        cr.translate(x, y)
+        if self.mode != "pinned":
+            cr.rotate(math.pi / 4)
+        cr.set_source_rgba(*look["text"])
+        cr.set_line_width(1.6)
+        cr.move_to(-5, -9)          # head
+        cr.line_to(5, -9)
+        cr.line_to(3, -1)
+        cr.line_to(7, 3)
+        cr.line_to(-7, 3)
+        cr.line_to(-3, -1)
+        cr.close_path()
+        if self.mode == "pinned":
+            cr.fill_preserve()
+        cr.stroke()
+        cr.move_to(0, 3)            # needle
+        cr.line_to(0, 11)
+        cr.stroke()
+        cr.restore()
 
     def take_backdrop(self):
         """A blurred copy of the screen where the panel will be (taken before
@@ -398,15 +528,17 @@ class Desktop:
         item = self.geometry.hit(event.x, event.y)
         if event.button != 1 or item is None or item != self.pressed:
             return True
-        if item == "toggle":
+        if item == "theme":
             self.toggle_theme()
+        elif item == "pin":
+            self.toggle_mode()
         elif item < len(self.offered):
             self.activate(self.offered[item])
         return True
 
     # ---- showing and hiding the dock -----------------------------------
-    # No strut: maximized tools keep the full height whether the dock is up
-    # or not, so showing or hiding it never resizes a window.
+    # Auto-hide sets no strut: maximized tools keep the full height whether
+    # the dock is up or not, so showing or hiding it never resizes a window.
 
     def follow_pointer(self):
         _, x, y = self.pointer.get_position()
@@ -415,9 +547,12 @@ class Desktop:
         return True
 
     def show_bar(self):
-        if self.dock.shown != self.bar.get_visible():
-            if self.dock.shown:
-                self.take_backdrop()
+        if self.dock.up != self.bar.get_visible():
+            if self.dock.up:
+                # Pinned, only the home page is behind it: no copy to blur
+                self.backdrop = None
+                if self.mode != "pinned":
+                    self.take_backdrop()
                 self.bar.move(*self.bar_origin())
                 self.bar.show()
                 self.shape()
@@ -426,11 +561,24 @@ class Desktop:
                 self.hover = None
         self.animate()
 
+    def toggle_mode(self):
+        self.mode = core.other(core.DOCK_MODES, self.mode)
+        try:
+            core.save_choice(self.mode_file, self.mode)
+        except OSError as e:
+            print(f"[workspace] cannot save the dock mode: {e}", file=sys.stderr, flush=True)
+        self.dock.pin(self.mode == "pinned")
+        self.backdrop = None
+        self.reserve()
+        self.show_bar()
+        self.redraw()
+
     # ---- theme ---------------------------------------------------------
 
     def apply_theme(self):
         context = self.home.get_style_context()
         (context.add_class if self.theme == "dark" else context.remove_class)("dark")
+        self.home_toggle.set_label(TOGGLE_GLYPH[self.theme])
         self.redraw()
 
     def toggle_theme(self):
@@ -464,18 +612,22 @@ class Desktop:
                 self.settle(t)
                 any_window = True
             self.states[t.id] = s
-        # Up while a tool starts, and while no tool is open (the home screen
-        # points at the dock); once the first tool is up, a few seconds so a
-        # new user sees where the dock is
-        self.dock.hold(bool(self.starting) or not any_window, now())
+            card = self.cards[t.id]
+            context = card["button"].get_style_context()
+            for name in core.STATES:
+                (context.add_class if name == s else context.remove_class)(name)
+            card["progress"].set_visible(s == "starting")
+            card["badge"].set_visible(s == "failed")
+            card["button"].set_visible(t in self.offered)
+        # No dock on the home page: the cards do its job. Auto-hide, it is up
+        # while a tool starts over another tool's window, and when the first
+        # tool is up, a few seconds so a new user sees where it is
+        self.dock.enabled = any_window
+        self.dock.hold(bool(self.starting) and any_window, now())
         if any_window and not self.introduced:
             self.introduced = True
             self.dock.peek(now(), core.Dock.INTRO)
         self.show_bar()
-        last = len(self.offered)
-        self.empty.set_text("" if any_window else
-                            f"按下方的圖示，或按 Ctrl+Alt+1～{last}，開啟程式" if last > 1 else
-                            "按下方的圖示，或按 Ctrl+Alt+1，開啟 Firefox")
         self.apply_theme()
 
     def settle(self, t):
@@ -505,10 +657,19 @@ class Desktop:
         if t.id in self.starting:
             return
         self.failed.discard(t.id)
+        if self.pulsing is None:
+            self.pulsing = GLib.timeout_add(150, self.pulse)
         self.starting[t.id] = GLib.timeout_add_seconds(
             START_TIMEOUT, lambda: self.fail(t, f"no window after {START_TIMEOUT}s") or False)
         self.refresh()
         threading.Thread(target=self.launch, args=(t,), daemon=True).start()
+
+    def pulse(self):
+        for tool_id in self.starting:
+            self.cards[tool_id]["progress"].pulse()
+        if not self.starting:
+            self.pulsing = None
+        return bool(self.starting)
 
     def launch(self, t):
         """Runs off the main loop: a launcher that does not answer must not freeze the desktop."""
@@ -532,15 +693,6 @@ class Desktop:
             return False, str(e)
         return True, ""
 
-    def open_firefox_once(self):
-        """Firefox comes up after login; not again when this process restarts
-        or the user reconnects to the same desktop."""
-        marker = os.path.join(self.session, FIREFOX_OPENED)
-        if os.path.exists(marker):
-            return
-        open(marker, "w").close()
-        self.activate(core.tool("firefox"))
-
     # ---- shortcuts -----------------------------------------------------
 
     def listen(self):
@@ -560,12 +712,23 @@ class Desktop:
         return True
 
 
+def wait_for_window_manager(seconds=15):
+    """session.sh starts openbox and this together; a window mapped while
+    openbox is still starting up can be lost, so let it come up first."""
+    screen = Gdk.Screen.get_default()
+    end = time.monotonic() + seconds
+    while GdkX11.X11Screen.get_window_manager_name(screen) == "unknown" and time.monotonic() < end:
+        time.sleep(0.2)
+    time.sleep(0.5)   # openbox announces itself before it has taken the existing windows
+
+
 def main():
     if sys.argv[1:] == ["windows"]:
         Gtk.init([])
         list_windows()
         return
     Gtk.init([])
+    wait_for_window_manager()
     Desktop()
     Gtk.main()
 

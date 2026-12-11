@@ -182,10 +182,12 @@ class GeometryTest(unittest.TestCase):
 
     def test_hit(self):
         g = core.Geometry(3)
-        tools, toggle = g.centres()
+        tools, buttons = g.centres()
         y = g.panel[1] + 30
         self.assertEqual([g.hit(cx, y) for cx in tools], [0, 1, 2])
-        self.assertEqual(g.hit(toggle, y), "toggle")
+        self.assertEqual(g.hit(buttons["pin"], y), "pin")
+        self.assertEqual(g.hit(buttons["theme"], y), "theme")
+        self.assertLess(buttons["pin"], buttons["theme"])
         self.assertIsNone(g.hit(g.divider(), y))
         self.assertIsNone(g.hit(tools[0], 5))        # above the panel
         self.assertIsNone(g.hit(2, y))                # beside it
@@ -237,7 +239,8 @@ class DockTest(unittest.TestCase):
     BESIDE = 50      # left of the panel
 
     def setUp(self):
-        self.dock = core.Dock()
+        self.dock = core.Dock(pinned=False)
+        self.dock.enabled = True             # a tool window is open
         self.dock.place(self.H, 470, 810, 730)
 
     def at(self, y, t, x=X):
@@ -245,7 +248,32 @@ class DockTest(unittest.TestCase):
 
     def rest_on_edge(self, t):
         self.at(self.EDGE, t)
-        return self.at(self.EDGE, t + core.Dock.DWELL)
+        return self.at(self.EDGE, t + core.Dock.DWELL + 0.01)
+
+    def test_never_on_the_home_page(self):
+        self.dock.enabled = False
+        self.assertFalse(self.rest_on_edge(0))
+        self.dock.pin(True)
+        self.assertFalse(self.at(self.EDGE, 1))
+        self.dock.peek(2, core.Dock.INTRO)
+        self.assertFalse(self.at(self.MIDDLE, 2.1))
+
+    def test_pinned_it_is_always_up(self):
+        self.dock.pin(True)
+        self.assertTrue(self.at(self.MIDDLE, 0))
+        self.dock.picked()
+        self.assertTrue(self.at(self.MIDDLE, 10))
+
+    def test_switching_to_auto_hide_from_the_dock_hides_it(self):
+        self.dock.pin(True)
+        self.at(self.ON_BAR, 0)
+        self.dock.pin(False)
+        self.assertFalse(self.at(self.ON_BAR, 0.1))
+        self.at(self.MIDDLE, 1)
+        self.assertTrue(self.rest_on_edge(2))
+
+    def test_pinned_by_default(self):
+        self.assertTrue(core.Dock().pinned)
 
     def test_hidden_at_first(self):
         self.assertFalse(self.at(self.MIDDLE, 0))
@@ -329,6 +357,33 @@ class DockTest(unittest.TestCase):
     def rest_on_edge_at(self, y):
         self.at(y, 0)
         return self.at(y, 1)
+
+
+class DockModeTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, "rdp-workspace", "dock")
+
+    def test_pinned_until_the_user_chooses(self):
+        self.assertEqual(core.load_choice(self.path, core.DOCK_MODES), "pinned")
+
+    def test_the_choice_is_remembered(self):
+        core.save_choice(self.path, "autohide")
+        self.assertEqual(core.load_choice(self.path, core.DOCK_MODES), "autohide")
+
+    def test_garbage_falls_back_to_pinned(self):
+        core.save_choice(self.path, "sideways")
+        self.assertEqual(core.load_choice(self.path, core.DOCK_MODES), "pinned")
+
+    def test_toggle(self):
+        self.assertEqual(core.other(core.DOCK_MODES, "pinned"), "autohide")
+        self.assertEqual(core.other(core.DOCK_MODES, "autohide"), "pinned")
+
+
+class StrutTest(unittest.TestCase):
+    def test_reserves_the_bottom_edge_across_the_screen(self):
+        # left right top bottom, then start/end pairs for each edge
+        self.assertEqual(core.strut(1280, 80), "0, 0, 0, 80, 0, 0, 0, 0, 0, 0, 0, 1279")
 
 
 if __name__ == "__main__":

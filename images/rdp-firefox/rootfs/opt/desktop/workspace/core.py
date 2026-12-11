@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 # The dock's colours: the same whichever tool is in front; the user picks
 THEMES = ("light", "dark")
+# How the dock behaves; the user picks, the first is the default
+DOCK_MODES = ("pinned", "autohide")
 STATES = ("closed", "starting", "failed", "open", "active")
 
 
@@ -69,15 +71,15 @@ class Geometry:
     PAD = 10                # panel edge to the first and after the last item
     PANEL = 74              # panel height
     RADIUS = 18
-    DIVIDER = 17            # the line before the theme toggle, with its space
-    TOGGLE = 44
+    DIVIDER = 17            # the line before the two buttons, with its space
+    TOGGLE = 44             # each button: pinned / auto-hide, then light / dark
     ABOVE = 40              # room for the bubble
     BELOW = 6               # gap under the panel
     SIDE = 90               # room each side for a bubble wider than its icon
 
     @property
     def panel_width(self):
-        return 2 * self.PAD + self.count * self.CELL + self.DIVIDER + self.TOGGLE
+        return 2 * self.PAD + self.count * self.CELL + self.DIVIDER + 2 * self.TOGGLE
 
     @property
     def size(self):
@@ -89,24 +91,26 @@ class Geometry:
         return self.SIDE, self.ABOVE, self.panel_width, self.PANEL
 
     def centres(self):
-        """x of the middle of each tool's icon, then of the toggle."""
+        """x of the middle of each tool's icon, and of each button by name."""
         x0 = self.SIDE + self.PAD
         tools = [x0 + i * self.CELL + self.CELL // 2 for i in range(self.count)]
-        return tools, x0 + self.count * self.CELL + self.DIVIDER + self.TOGGLE // 2
+        b0 = x0 + self.count * self.CELL + self.DIVIDER + self.TOGGLE // 2
+        return tools, {"pin": b0, "theme": b0 + self.TOGGLE}
 
     def divider(self):
         return self.SIDE + self.PAD + self.count * self.CELL + self.DIVIDER // 2
 
     def hit(self, x, y):
-        """What (x, y) in the window points at: a tool's index, "toggle" or None."""
+        """What (x, y) in the window points at: a tool's index, a button's
+        name ("pin", "theme") or None."""
         px, py, pw, ph = self.panel
         if not (px <= x < px + pw and py <= y < py + ph):
             return None
-        tools, toggle = self.centres()
+        tools, buttons = self.centres()
         for i, cx in enumerate(tools):
             if abs(x - cx) < self.CELL // 2:
                 return i
-        return "toggle" if abs(x - toggle) <= self.TOGGLE // 2 else None
+        return next((name for name, cx in buttons.items() if abs(x - cx) < self.TOGGLE // 2), None)
 
 
 def rounded_rows(x, y, w, h, r):
@@ -180,39 +184,63 @@ def state(t, classes, active, starting, failed):
     return "closed"
 
 
-def load_theme(path):
+def load_choice(path, choices):
+    """A choice the user made, kept in a file of the account; the first of
+    `choices` when there is none or it is not one of them."""
     try:
         with open(path) as f:
             value = f.read().strip()
     except OSError:
-        return "light"
-    return value if value in THEMES else "light"
+        return choices[0]
+    return value if value in choices else choices[0]
 
 
-def save_theme(path, theme):
+def save_choice(path, value):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
-        f.write(theme + "\n")
+        f.write(value + "\n")
+
+
+def other(choices, value):
+    """The other one of a pair of choices."""
+    return choices[1] if value == choices[0] else choices[0]
+
+
+def load_theme(path):
+    return load_choice(path, THEMES)
+
+
+save_theme = save_choice
 
 
 def other_theme(theme):
-    return "dark" if theme == "light" else "light"
+    return other(THEMES, theme)
+
+
+def strut(screen_width, height):
+    """_NET_WM_STRUT_PARTIAL value that keeps `height` px free at the bottom."""
+    return f"0, 0, 0, {height}, 0, 0, 0, 0, 0, 0, 0, {screen_width - 1}"
 
 
 class Dock:
-    """When the toolbar shows: hidden, like a dock that hides itself.
+    """When the dock shows.
 
-    The pointer resting on the bottom edge brings it up over the tool in
-    front; it goes when a tool is picked or the pointer has been off it for
-    LINGER seconds. Nothing at the edge takes clicks: the pointer is sampled.
-    Time and pointer come in as arguments, so this needs no X server.
+    Never while no tool window is open: the home page's cards do its job.
+    Pinned (the default), it is always up and the tools end above it.
+    Auto-hide, it is hidden like a dock that hides itself: the pointer
+    resting on the bottom edge brings it up over the tool in front; it goes
+    when a tool is picked or the pointer has been off it for LINGER seconds.
+    Nothing at the edge takes clicks: the pointer is sampled. Time and
+    pointer come in as arguments, so this needs no X server.
     """
     EDGE = 2        # px at the bottom of the screen that call the bar
     DWELL = 0.15    # s on the edge before it comes, so a pass over it does not
     LINGER = 1.0    # s it stays after the pointer leaves it
     INTRO = 3.0     # s it shows after login, so a new user sees it once
 
-    def __init__(self):
+    def __init__(self, pinned=True):
+        self.pinned = pinned
+        self.enabled = False    # a tool window is open
         self.screen_height = 0
         self.area = (0, 0, 0)   # left, right, top of the panel on the screen
         self.shown = False
@@ -220,6 +248,18 @@ class Dock:
         self.hide_at = None     # when it goes, while the pointer is off it
         self.edge_since = None
         self.armed = True       # the edge calls it again only once the pointer left the edge
+
+    @property
+    def up(self):
+        return self.enabled and (self.pinned or self.shown)
+
+    def pin(self, pinned):
+        """Switch between pinned and auto-hide. Pressed on the dock itself,
+        so auto-hide starts hidden, like after a pick."""
+        self.pinned = pinned
+        self.shown = False
+        self.hide_at = None
+        self.armed = False
 
     def place(self, screen_height, left, right, top):
         """Where the panel is: the pointer on it (or below it) keeps it up."""
@@ -250,7 +290,11 @@ class Dock:
         self.armed = False
 
     def pointer(self, x, y, now):
-        """Feed the pointer's position; returns whether the bar is shown."""
+        """Feed the pointer's position; returns whether the dock is up."""
+        self.follow(x, y, now)
+        return self.up
+
+    def follow(self, x, y, now):
         at_edge = y >= self.screen_height - self.EDGE
         if not at_edge:
             self.armed = True

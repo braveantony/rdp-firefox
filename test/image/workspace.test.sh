@@ -21,15 +21,19 @@ OUT=$PWD/test/e2e/out
 USERS=$OUT/workspace-users
 # The client's screen is 1280x800 (test/e2e/client/login.sh)
 W=1280; H=800
-# The dock: a panel centred at the bottom, its icons and the theme toggle at
-# the positions core.Geometry gives for three tools. It hides itself; the
-# pointer resting on the bottom edge brings it up (reveal).
+# The dock: a panel centred at the bottom, its icons, the pin (pinned /
+# auto-hide) and the theme toggle at the positions core.Geometry gives for
+# three tools. Pinned (the default), tools end RESERVE px above the bottom;
+# auto-hide, the pointer resting on the bottom edge brings it up (reveal).
 # shellcheck disable=SC2046
-read -r TAB1 TAB2 TAB3 TOGGLE_X BAR_Y PANEL_Y DIVIDER_X < <(python3 -c '
+read -r TAB1 TAB2 TAB3 PIN_X TOGGLE_X BAR_Y PANEL_Y DIVIDER_X RESERVE < <(python3 -c '
 import sys; sys.path.insert(0, "images/rdp-firefox/rootfs/opt/desktop/workspace"); import core
 W, H = map(int, sys.argv[1:]); g = core.Geometry(3); w, h = g.size; x0, y0 = (W - w) // 2, H - h
-tools, toggle = g.centres(); _, py, _, ph = g.panel
-print(*[x0 + c for c in tools], x0 + toggle, y0 + py + ph // 2, y0 + py, x0 + g.divider())' $W $H)
+tools, buttons = g.centres(); _, py, _, ph = g.panel
+print(*[x0 + c for c in tools], x0 + buttons["pin"], x0 + buttons["theme"], y0 + py + ph // 2, y0 + py,
+      x0 + g.divider(), g.PANEL + g.BELOW)' $W $H)
+# The home page: three 320 px cards 32 px apart, centred (one card alone: in the middle)
+CARD1=288; CARD2=640; CARD3=992; CARD_Y=400
 # busybox pgrep -x does not match Firefox by name; match its command line
 FIREFOX_RE='^/usr/lib/firefox/firefox '
 mkdir -p "$OUT"
@@ -83,9 +87,11 @@ reveal() { # reveal <account> <client display> <desktop display>: pointer to the
 tab() {    # tab <account> <client display> <desktop display> <x>: bring the bar up, click there
   reveal "$1" "$2" "$3"; click "$1" "$2" "$4" $BAR_Y
 }
-full_height() {  # every tool window covers the whole screen (Firefox rounds to a pixel less)
-  windows "$1" "$2" | awk -F'\t' -v w=$W -v h=$H '$1 ~ /^(firefox|vscode|jupyter)$/ {n++; split($3, s, "x"); if (s[1] != w || s[2] < h - 1) bad = 1} END {exit bad || !n}'
+tall() {  # tall <account> <desktop display> <height>: every tool window is W x height (Firefox rounds to a pixel less)
+  windows "$1" "$2" | awk -F'\t' -v w=$W -v h="$3" '$1 ~ /^(firefox|vscode|jupyter)$/ {n++; split($3, s, "x"); if (s[1] != w || s[2] < h - 1 || s[2] > h) bad = 1} END {exit bad || !n}'
 }
+full_height() { tall "$1" "$2" $H; }               # auto-hide: the whole screen
+above_dock() { tall "$1" "$2" $((H - RESERVE)); }  # pinned: down to the dock
 level() {  # level <account> <client display> <x> <y>: grey level 0-255 of a pixel on the client's screen
   podman exec "rdpf-ws-$1" sh -c "DISPLAY=$2 xwd -root -silent | magick xwd:- -crop 1x1+$3+$4 -colorspace gray -format '%[fx:int(255*u)]' info:"
 }
@@ -147,13 +153,30 @@ login alice :81
 wait_for 60 '[ -n "$(display_of alice)" ]' || { bad "no desktop for alice"; finish; }
 A=$(display_of alice)
 wait_for 30 '[ -n "$(ui_pid alice)" ]' && pass "the workspace desktop runs as alice on $A" || { bad "workspace.py not running: $(dx 'ps -o user,args | grep -v grep | grep -E "workspace|openbox"')"; finish; }
-wait_for 60 'has_window alice "$A" firefox' && pass "Firefox opens by itself after login" || bad "no Firefox window: $(windows alice "$A" | tr '\n' ' ')"
+sleep 8; point alice :81 $((W / 2)) 120
+! has_window alice "$A" firefox && ! dx "pgrep -u alice -f '$FIREFOX_RE' >/dev/null" && pass "nothing opens by itself after login" || bad "a Firefox started by itself: $(windows alice "$A" | tr '\n' ' ')"
+! has_window alice "$A" workspace-bar && pass "the home page shows without the dock" || bad "dock on the home page: $(windows alice "$A" | tr '\n' ' ')"
+point alice :81 $((W / 2)) $((H - 1)); sleep 2
+! has_window alice "$A" workspace-bar && pass "not even with the pointer on the bottom edge" || bad "the bottom edge brings a dock up over the cards"
+point alice :81 $((W / 2)) 120
+[ "$(level alice :81 $CARD1 260)" -ge 250 ] && [ "$(level alice :81 $CARD3 260)" -ge 250 ] && [ "$(level alice :81 60 $CARD_Y)" -lt 250 ] \
+  && pass "with a card for each of the three tools" || bad "cards: $(level alice :81 $CARD1 260) $(level alice :81 $CARD3 260) background $(level alice :81 60 $CARD_Y)"
+shot alice :81 0-home
+click alice :81 $CARD1 $CARD_Y
+wait_for 60 'has_window alice "$A" firefox' && pass "the Firefox card opens Firefox" || bad "no Firefox window: $(windows alice "$A" | tr '\n' ' ')"
 wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "and it is in front" || bad "active: $(active alice "$A")"
-has_window alice "$A" workspace-bar && pass "the dock shows itself after login" || bad "no dock after login: $(windows alice "$A" | tr '\n' ' ')"
-point alice :81 $((W / 2)) $((H / 2))
+bar_up alice "$A" && pass "the dock comes once a tool is open" || bad "no dock after Firefox opened: $(windows alice "$A" | tr '\n' ' ')"
+point alice :81 $((W / 2)) $((H / 2)); sleep 5
+has_window alice "$A" workspace-bar && pass "pinned by default: it stays" || bad "the dock hid itself by default"
+wait_for 5 'above_dock alice "$A"' && pass "and Firefox ends above it (${W}x$((H - RESERVE)))" || bad "sizes with the dock pinned: $(windows alice "$A" | tr '\n' ' ')"
 shot alice :81 1-firefox
-wait_for 8 '! has_window alice "$A" workspace-bar' && pass "and hides itself a few seconds later" || bad "dock still up after login: $(windows alice "$A" | tr '\n' ' ')"
-full_height alice "$A" && pass "Firefox then has the whole screen (${W}x${H})" || bad "sizes: $(windows alice "$A" | tr '\n' ' ')"
+dock_mode() { dx "cat /home/alice/.config/rdp-workspace/dock 2>/dev/null"; }
+point alice :81 $PIN_X $BAR_Y; sleep 1; shot alice :81 1a-pin-tooltip
+click alice :81 $PIN_X $BAR_Y
+wait_for 10 '[ "$(dock_mode)" = autohide ]' && pass "the pin switches to auto-hide and remembers it" || bad "dock mode after the pin: $(dock_mode)"
+bar_gone alice "$A" && pass "the dock then goes" || bad "dock still up after switching to auto-hide"
+wait_for 5 'full_height alice "$A"' && pass "and Firefox has the whole screen (${W}x${H})" || bad "sizes: $(windows alice "$A" | tr '\n' ' ')"
+point alice :81 $((W / 2)) $((H / 2))
 shot alice :81 1b-bar-hidden
 reveal alice :81 "$A" && pass "the pointer on the bottom edge brings it up" || bad "no dock with the pointer on the bottom edge"
 # One blank tab; the web terminals are bookmarks on the toolbar, opened only when clicked
@@ -240,7 +263,10 @@ login bob :82
 wait_for 60 '[ -n "$(display_of bob)" ]' || bad "no desktop for bob"
 B=$(display_of bob)
 [ -n "$B" ] && [ "$B" != "$A" ] && pass "bob gets his own desktop ($B)" || bad "bob's display: [$B], alice's: [$A]"
-wait_for 60 'has_window bob "$B" firefox' && pass "bob's desktop opens his own Firefox" || bad "bob has no Firefox"
+wait_for 30 '[ -n "$(ui_pid bob)" ]'; sleep 5
+click bob :82 $CARD1 $CARD_Y
+wait_for 60 'has_window bob "$B" firefox' && pass "bob's Firefox card opens his own Firefox" || bad "bob has no Firefox"
+bar_up bob "$B" && wait_for 5 'above_dock bob "$B"' && pass "bob's dock is pinned: alice's choice is hers alone" || bad "bob's dock: $(windows bob "$B" | tr '\n' ' ')"
 ! has_window bob "$B" vscode && pass "alice's VSCodium is not on bob's desktop" || bad "bob sees a VSCodium window"
 key bob :82 ctrl+alt+2
 wait_for 60 '[ -n "$(codium_pids bob)" ]' && pass "bob's Ctrl+Alt+2 starts a VSCodium of his own" || bad "no codium for bob"
@@ -257,10 +283,13 @@ sleep 40
 [ -n "$u1" ] && [ "$(ui_pid alice)" = "$u1" ] && pass "the desktop was not restarted" || bad "workspace.py before [$u1] after [$(ui_pid alice)]"
 [ "$(codium_pids alice)" = "$c1" ] && has_window alice "$A" vscode && pass "VSCodium is still open" || bad "VSCodium lost on reconnect"
 [ "$(dx "pgrep -o -u alice -f '$FIREFOX_RE'")" = "$f1" ] && pass "no second Firefox on reconnect" || bad "Firefox restarted on reconnect"
+point alice :83 $((W / 2)) $((H / 2)); bar_gone alice "$A"
+! has_window alice "$A" workspace-bar && full_height alice "$A" && pass "the dock still hides itself after the reconnect" || bad "auto-hide lost on reconnect: $(windows alice "$A" | tr '\n' ' ')"
 podman exec rdpf-ws-alice sh -c 'DISPLAY=:83 xwd -root -silent | magick xwd:- /out/workspace-7-reconnected.png'
 u2=$(ui_pid alice)
 dx "kill $u2"; sleep 8
 [ -n "$(ui_pid alice)" ] && [ "$(ui_pid alice)" != "$u2" ] && pass "a restarted desktop process comes back" || bad "workspace.py did not come back"
+point alice :83 $((W / 2)) $((H / 2)); sleep 6; [ "$(dock_mode)" = autohide ] && ! has_window alice "$A" workspace-bar && full_height alice "$A" && pass "still in auto-hide, read back from the account" || bad "dock after a desktop restart: $(windows alice "$A" | tr '\n' ' ')"
 sleep 3; [ "$(dx "pgrep -o -u alice -f '$FIREFOX_RE'")" = "$f1" ] && pass "and does not open Firefox again" || bad "Firefox reopened after a desktop restart"
 [ "$(dx "pgrep -u alice -f '^/usr/lib/firefox/firefox --new-instance' | wc -l")" = 1 ] && pass "one Firefox for alice, so no 'already running' dialog" || bad "Firefox main processes: $(dx "pgrep -u alice -f '^/usr/lib/firefox/firefox --new-instance' | wc -l")"
 podman rm -f -t 0 rdpf-ws-alice rdpf-ws-bob >/dev/null
@@ -273,7 +302,12 @@ podman run -d --name rdpf-ws-solo -p "$PORT:3389" --shm-size 1g -e RDP_MODE=work
 sx() { podman exec rdpf-ws-solo bash -c "$1"; }
 wait_for 30 'sx "grep -q \"listening to port 3389\" /var/log/xrdp.log" 2>/dev/null' || bad "solo desktop did not start"
 login alice :84
-wait_for 60 'sx "pgrep -u alice -f \"$FIREFOX_RE\" >/dev/null"' && pass "Firefox opens by itself without the other containers" || bad "no Firefox on the solo desktop"
+wait_for 60 '[ -n "$(sx "pgrep -u alice -f \"^python3 /opt/desktop/workspace/workspace.py\" || true")" ]'; sleep 8
+! sx "pgrep -u alice -f \"$FIREFOX_RE\" >/dev/null" && pass "nothing opens by itself here either" || bad "a Firefox started by itself on the solo desktop"
+[ "$(level alice :84 $CARD2 260)" -ge 250 ] && [ "$(level alice :84 $CARD1 260)" -lt 250 ] && pass "one card, Firefox's, in the middle" || bad "solo cards: $(level alice :84 $CARD1 260) $(level alice :84 $CARD2 260)"
+shot alice :84 8a-home-firefox-only
+click alice :84 $CARD2 $CARD_Y
+wait_for 60 'sx "pgrep -u alice -f \"$FIREFOX_RE\" >/dev/null"' && pass "its card opens Firefox without the other containers" || bad "no Firefox on the solo desktop"
 sleep 15; shot alice :84 8-firefox-only
 key alice :84 ctrl+alt+2; key alice :84 ctrl+alt+3; sleep 3
 ! sx "pgrep -u alice -f codium >/dev/null" && ! podman logs rdpf-ws-solo 2>&1 | grep -q '\[workspace\] \(vscode\|jupyter\)' \
