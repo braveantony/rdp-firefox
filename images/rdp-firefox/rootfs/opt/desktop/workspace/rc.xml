@@ -4,10 +4,22 @@
     <keybind key="A-Tab">
       <action name="NextWindow"/>
     </keybind>
+    <!-- Ctrl+Alt+1/2/3: the first, second and third tab of the toolbar
+         (workspace.py reads the number from its control pipe; a number
+         without a tab does nothing). timeout: never hang on a stuck pipe -->
+    <keybind key="C-A-1">
+      <action name="Execute"><command>timeout 2 sh -c 'f="$WORKSPACE_SESSION_DIR/workspace-ctl"; [ -p "$f" ] &amp;&amp; echo 1 &gt; "$f"'</command></action>
+    </keybind>
+    <keybind key="C-A-2">
+      <action name="Execute"><command>timeout 2 sh -c 'f="$WORKSPACE_SESSION_DIR/workspace-ctl"; [ -p "$f" ] &amp;&amp; echo 2 &gt; "$f"'</command></action>
+    </keybind>
+    <keybind key="C-A-3">
+      <action name="Execute"><command>timeout 2 sh -c 'f="$WORKSPACE_SESSION_DIR/workspace-ctl"; [ -p "$f" ] &amp;&amp; echo 3 &gt; "$f"'</command></action>
+    </keybind>
   </keyboard>
   <applications>
-    <!-- Tool windows fill the screen above the toolbar; the home screen
-         (type desktop) and the toolbar (type dock) place themselves -->
+    <!-- Tool windows fill the screen above the toolbar; the desktop
+         background (type desktop) and the toolbar (type dock) place themselves -->
     <application class="*" type="normal">
       <maximized>true</maximized>
       <decor>no</decor>

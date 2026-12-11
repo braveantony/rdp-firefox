@@ -21,8 +21,9 @@ OUT=$PWD/test/e2e/out
 USERS=$OUT/workspace-users
 # The client's screen is 1280x800 (test/e2e/client/login.sh)
 W=1280; H=800; BAR=64
-CARD_Y=$((H / 2)); CARD_FIREFOX=288; CARD_VSCODE=640; CARD_JUPYTER=992
-BAR_Y=$((H - BAR / 2)); BAR_FIREFOX=100; BAR_VSCODE=276; BAR_JUPYTER=452
+# Toolbar: tabs of (W - 128) / 3 px from the left, the theme toggle at the right end
+BAR_Y=$((H - BAR / 2)); TAB=$(((W - 128) / 3))
+TAB1=$((TAB / 2)); TAB2=$((TAB + TAB / 2)); TAB3=$((2 * TAB + TAB / 2)); TOGGLE_X=$((W - 60))
 # busybox pgrep -x does not match Firefox by name; match its command line
 FIREFOX_RE='^/usr/lib/firefox/firefox '
 mkdir -p "$OUT"
@@ -57,6 +58,16 @@ click() {  # click <account> <client display> <x> <y>
 }
 shot() {   # shot <account> <client display> <name>
   podman exec "rdpf-ws-$1" sh -c "DISPLAY=$2 xwd -root -silent | magick xwd:- /out/workspace-$3.png"
+}
+key() {    # key <account> <client display> <keys>: typed on the RDP client
+  podman exec "rdpf-ws-$1" sh -c "DISPLAY=$2 xdotool key $3"
+}
+# light or dark: the toolbar's background, read from the client's screen
+# (an empty strip between the last tab and the theme toggle)
+bar_look() {
+  local level
+  level=$(podman exec "rdpf-ws-$1" sh -c "DISPLAY=$2 xwd -root -silent | magick xwd:- -crop 1x1+$((W - 124))+$((H - 4)) -colorspace gray -format '%[fx:int(255*u)]' info:")
+  [ "${level:-0}" -gt 128 ] && echo light || echo dark
 }
 display_of() { dx "ls -ld /tmp/.X11-unix/X* 2>/dev/null | awk -v u=$1 '\$3 == u {print \$NF}' | sed 's|.*/X|:|' | head -1"; }
 # The desktop's own view of its windows: "name<TAB>active|-<TAB>WxH<TAB>class"
@@ -111,70 +122,82 @@ login alice :81
 wait_for 60 '[ -n "$(display_of alice)" ]' || { bad "no desktop for alice"; finish; }
 A=$(display_of alice)
 wait_for 30 '[ -n "$(ui_pid alice)" ]' && pass "the workspace desktop runs as alice on $A" || { bad "workspace.py not running: $(dx 'ps -o user,args | grep -v grep | grep -E "workspace|openbox"')"; finish; }
-sleep 5; shot alice :81 1-home
-has_window alice "$A" workspace-home && pass "the home screen is shown" || bad "no home window: $(windows alice "$A" | tr '\n' ' ')"
-! has_window alice "$A" workspace-bar && pass "no toolbar before a tool is open" || bad "toolbar shown on the home screen"
-[ -z "$(dx "pgrep -u alice -f '$FIREFOX_RE' || true")" ] && pass "Firefox does not start by itself" || bad "firefox already running"
-dx "su alice -s /bin/sh -c 'readlink /proc/\$(pgrep -u alice -x openbox | head -1)/cwd'" | grep -qx /home/alice && pass "the session uses the account's real home" || bad "session home is not /home/alice"
-dx '[ "$(stat -c %a /home/alice)" = 700 ]' && dx "! su bob -s /bin/sh -c 'ls /home/alice' >/dev/null 2>&1" && pass "other accounts cannot read alice's home" || bad "/home/alice mode $(dx 'stat -c %a /home/alice')"
-
-say open-vscode
-click alice :81 $CARD_VSCODE $CARD_Y
-wait_for 60 '[ -n "$(codium_pids alice)" ]' && pass "the VSCodium card starts VSCodium in the vscode container, as alice" || bad "no codium for alice: $(podman logs "$POD-vscode" 2>&1 | tail -3)"
-wait_for 60 'has_window alice "$A" vscode' && pass "its window is on alice's desktop" || bad "no VSCodium window: $(windows alice "$A" | tr '\n' ' ')"
-wait_for 10 'has_window alice "$A" workspace-bar' && pass "the toolbar appears" || bad "no toolbar after a tool opened"
-sleep 3; shot alice :81 2-vscode
-[ "$(active alice "$A")" = vscode ] && pass "VSCodium is the active window" || bad "active: $(active alice "$A")"
-windows alice "$A" | awk -F'\t' -v want="${W}x$((H - BAR))" '$1 == "vscode" && $3 == want {ok = 1} END {exit !ok}' \
-  && pass "the window leaves the toolbar's $BAR px free (${W}x$((H - BAR)))" || bad "VSCodium size: $(windows alice "$A" | grep vscode)"
-
-say toolbar
-click alice :81 $BAR_FIREFOX $BAR_Y
-wait_for 40 'has_window alice "$A" firefox' && pass "the toolbar's Firefox item opens Firefox" || bad "no Firefox window: $(windows alice "$A" | tr '\n' ' ')"
-wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "and it becomes the active window" || bad "active: $(active alice "$A")"
+wait_for 60 'has_window alice "$A" firefox' && pass "Firefox opens by itself after login" || bad "no Firefox window: $(windows alice "$A" | tr '\n' ' ')"
+wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "and it is in front" || bad "active: $(active alice "$A")"
+has_window alice "$A" workspace-bar && pass "the toolbar is there from the start" || bad "no toolbar: $(windows alice "$A" | tr '\n' ' ')"
 # One blank tab; the web terminals are bookmarks on the toolbar, opened only when clicked
 sessions() { dx 'ps -o args' | grep -cE '^(/bin/bash /opt/desktop/term[.]sh |(/bin/)?login( |$))'; }
 sleep 5; [ "$(sessions)" = 0 ] && pass "Firefox opens no terminal by itself" || bad "terminal sessions after Firefox started: $(sessions)"
+shot alice :81 1-firefox
+[ "$(bar_look alice :81)" = light ] && pass "the toolbar is light over Firefox" || bad "toolbar over Firefox is $(bar_look alice :81)"
+dx "su alice -s /bin/sh -c 'readlink /proc/\$(pgrep -u alice -x openbox | head -1)/cwd'" | grep -qx /home/alice && pass "the session uses the account's real home" || bad "session home is not /home/alice"
+dx '[ "$(stat -c %a /home/alice)" = 700 ]' && dx "! su bob -s /bin/sh -c 'ls /home/alice' >/dev/null 2>&1" && pass "other accounts cannot read alice's home" || bad "/home/alice mode $(dx 'stat -c %a /home/alice')"
+f1=$(dx "pgrep -o -u alice -f '$FIREFOX_RE'")
+
+say open-vscode
+key alice :81 ctrl+alt+2
+wait_for 60 '[ -n "$(codium_pids alice)" ]' && pass "Ctrl+Alt+2 starts VSCodium in the vscode container, as alice" || bad "no codium for alice: $(podman logs "$POD-vscode" 2>&1 | tail -3)"
+wait_for 60 'has_window alice "$A" vscode' && pass "its window is on alice's desktop" || bad "no VSCodium window: $(windows alice "$A" | tr '\n' ' ')"
+wait_for 10 '[ "$(active alice "$A")" = vscode ]' && pass "VSCodium is the active window" || bad "active: $(active alice "$A")"
+windows alice "$A" | awk -F'\t' -v want="${W}x$((H - BAR))" '$1 == "vscode" && $3 == want {ok = 1} END {exit !ok}' \
+  && pass "the window leaves the toolbar's $BAR px free (${W}x$((H - BAR)))" || bad "VSCodium size: $(windows alice "$A" | grep vscode)"
+sleep 3; shot alice :81 2-vscode
+[ "$(bar_look alice :81)" = dark ] && pass "the toolbar turns dark over VSCodium" || bad "toolbar over VSCodium is $(bar_look alice :81)"
+
+say switch
 c1=$(codium_pids alice)
-click alice :81 $BAR_VSCODE $BAR_Y
-wait_for 10 '[ "$(active alice "$A")" = vscode ]' && pass "the VSCodium item switches back to it" || bad "active after clicking VSCodium: $(active alice "$A")"
+key alice :81 ctrl+alt+1
+wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "Ctrl+Alt+1 moves the focus to Firefox" || bad "active after Ctrl+Alt+1: $(active alice "$A")"
+key alice :81 ctrl+alt+2
+wait_for 10 '[ "$(active alice "$A")" = vscode ]' && pass "Ctrl+Alt+2 moves it back to VSCodium" || bad "active after Ctrl+Alt+2: $(active alice "$A")"
+click alice :81 $TAB1 $BAR_Y
+wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "the Firefox tab switches to Firefox" || bad "active after the Firefox tab: $(active alice "$A")"
+click alice :81 $TAB2 $BAR_Y
+wait_for 10 '[ "$(active alice "$A")" = vscode ]' && pass "the VSCodium tab switches back to it" || bad "active after the VSCodium tab: $(active alice "$A")"
 sleep 3; [ -n "$c1" ] && [ "$(codium_pids alice)" = "$c1" ] && pass "without starting a second VSCodium" || bad "codium before [$c1] after [$(codium_pids alice)]"
-click alice :81 $BAR_JUPYTER $BAR_Y
-wait_for 90 '[ -n "$(jx "pgrep -u alice -f \"^/opt/JupyterLab/jupyterlab-desktop\" || true")" ]' && pass "the JupyterLab item starts JupyterLab in the jupyter container" || bad "no JupyterLab for alice: $(podman logs "$POD-jupyter" 2>&1 | tail -3)"
+key alice :81 ctrl+alt+3
+sleep 0.5; shot alice :81 3-jupyter-starting
+wait_for 90 '[ -n "$(jx "pgrep -u alice -f \"^/opt/JupyterLab/jupyterlab-desktop\" || true")" ]' && pass "Ctrl+Alt+3 starts JupyterLab in the jupyter container" || bad "no JupyterLab for alice: $(podman logs "$POD-jupyter" 2>&1 | tail -3)"
 wait_for 90 'has_window alice "$A" jupyter' && pass "its window is on alice's desktop" || bad "no JupyterLab window: $(windows alice "$A" | tr '\n' ' ')"
-click alice :81 $BAR_FIREFOX $BAR_Y
-wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "the Firefox item switches back to Firefox" || bad "active: $(active alice "$A")"
-sleep 2; shot alice :81 3-all-open
+click alice :81 $TAB1 $BAR_Y
+wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "the Firefox tab switches back to Firefox" || bad "active: $(active alice "$A")"
+sleep 2; shot alice :81 4-all-open
+[ "$(dx "pgrep -o -u alice -f '$FIREFOX_RE'")" = "$f1" ] && pass "still the Firefox that opened at login" || bad "Firefox was restarted"
 
 say chinese-input
 # fcitx5 + chewing: Ctrl+Space switches to 注音, "su3cl3" is ㄋㄧˇㄏㄠˇ (你好).
 # The result is checked by eye on the screenshot.
-click alice :81 $BAR_FIREFOX $BAR_Y; sleep 2
+click alice :81 $TAB1 $BAR_Y; sleep 2
 podman exec rdpf-ws-alice sh -c 'DISPLAY=:81 xdotool key ctrl+l; sleep 1; DISPLAY=:81 xdotool key ctrl+space; sleep 1; for k in s u 3 c l 3; do DISPLAY=:81 xdotool key $k; sleep 0.3; done; sleep 1; DISPLAY=:81 xdotool key Return; sleep 1'
-shot alice :81 3b-chinese-input
+shot alice :81 4b-chinese-input
 podman exec rdpf-ws-alice sh -c 'DISPLAY=:81 xdotool key ctrl+space; DISPLAY=:81 xdotool key Escape'
-pass "screenshot saved: workspace-3b-chinese-input.png (check 你好 in the address bar)"
+pass "screenshot saved: workspace-4b-chinese-input.png (check 你好 in the address bar)"
 
 say theme
-dx '[ ! -e /home/alice/.config/rdp-workspace/theme ]' && pass "light until the user chooses" || bad "theme file exists before a toggle"
-click alice :81 $((W - 40)) $BAR_Y
-wait_for 10 'dx "grep -qx dark /home/alice/.config/rdp-workspace/theme 2>/dev/null"' && pass "the toggle switches to dark and remembers it" || bad "theme: $(dx 'cat /home/alice/.config/rdp-workspace/theme 2>&1')"
-sleep 1; shot alice :81 4-dark
-click alice :81 $((W - 40)) $BAR_Y
-wait_for 10 'dx "grep -qx light /home/alice/.config/rdp-workspace/theme"' && pass "and back to light" || bad "theme after second toggle: $(dx 'cat /home/alice/.config/rdp-workspace/theme')"
+theme() { dx "cat /home/alice/.config/rdp-workspace/theme 2>/dev/null"; }
+dx '[ ! -e /home/alice/.config/rdp-workspace/theme ]' && pass "the toolbar follows the tool until the user chooses" || bad "theme file exists before a toggle"
+click alice :81 $TOGGLE_X $BAR_Y
+wait_for 10 '[ "$(theme)" = light ]' && pass "the toggle pins it light and remembers it" || bad "theme after one click: $(theme)"
+click alice :81 $TOGGLE_X $BAR_Y
+wait_for 10 '[ "$(theme)" = dark ]' && pass "then dark" || bad "theme after two clicks: $(theme)"
+sleep 1; [ "$(bar_look alice :81)" = dark ] && pass "a pinned dark toolbar stays dark over Firefox" || bad "pinned dark over Firefox is $(bar_look alice :81)"
+shot alice :81 5-dark
+click alice :81 $TOGGLE_X $BAR_Y
+wait_for 10 '[ "$(theme)" = auto ]' && pass "and back to following the tool" || bad "theme after three clicks: $(theme)"
+sleep 1; [ "$(bar_look alice :81)" = light ] && pass "light again over Firefox" || bad "toolbar over Firefox is $(bar_look alice :81)"
 
 say two-accounts
 login bob :82
 wait_for 60 '[ -n "$(display_of bob)" ]' || bad "no desktop for bob"
 B=$(display_of bob)
 [ -n "$B" ] && [ "$B" != "$A" ] && pass "bob gets his own desktop ($B)" || bad "bob's display: [$B], alice's: [$A]"
-wait_for 30 'has_window bob "$B" workspace-home' && pass "bob sees the home screen" || bad "bob has no home window"
+wait_for 60 'has_window bob "$B" firefox' && pass "bob's desktop opens his own Firefox" || bad "bob has no Firefox"
 ! has_window bob "$B" vscode && pass "alice's VSCodium is not on bob's desktop" || bad "bob sees a VSCodium window"
-click bob :82 $CARD_VSCODE $CARD_Y
-wait_for 60 '[ -n "$(codium_pids bob)" ]' && pass "bob's card starts a VSCodium of his own" || bad "no codium for bob"
+key bob :82 ctrl+alt+2
+wait_for 60 '[ -n "$(codium_pids bob)" ]' && pass "bob's Ctrl+Alt+2 starts a VSCodium of his own" || bad "no codium for bob"
 [ "$(codium_pids alice)" = "$c1" ] && pass "alice's VSCodium is untouched" || bad "alice's codium changed"
 wait_for 60 'has_window bob "$B" vscode' && pass "bob's VSCodium window is on bob's desktop" || bad "no VSCodium window for bob"
-shot bob :82 5-bob
+shot bob :82 6-bob
 
 say reconnect
 u1=$(ui_pid alice)
@@ -184,6 +207,33 @@ sleep 40
 [ "$(display_of alice)" = "$A" ] && pass "alice is back on the same display ($A)" || bad "display after reconnect: $(display_of alice)"
 [ -n "$u1" ] && [ "$(ui_pid alice)" = "$u1" ] && pass "the desktop was not restarted" || bad "workspace.py before [$u1] after [$(ui_pid alice)]"
 [ "$(codium_pids alice)" = "$c1" ] && has_window alice "$A" vscode && pass "VSCodium is still open" || bad "VSCodium lost on reconnect"
-podman exec rdpf-ws-alice sh -c 'DISPLAY=:83 xwd -root -silent | magick xwd:- /out/workspace-6-reconnected.png'
+[ "$(dx "pgrep -o -u alice -f '$FIREFOX_RE'")" = "$f1" ] && pass "no second Firefox on reconnect" || bad "Firefox restarted on reconnect"
+podman exec rdpf-ws-alice sh -c 'DISPLAY=:83 xwd -root -silent | magick xwd:- /out/workspace-7-reconnected.png'
+u2=$(ui_pid alice)
+dx "kill $u2"; sleep 8
+[ -n "$(ui_pid alice)" ] && [ "$(ui_pid alice)" != "$u2" ] && pass "a restarted desktop process comes back" || bad "workspace.py did not come back"
+sleep 3; [ "$(dx "pgrep -o -u alice -f '$FIREFOX_RE'")" = "$f1" ] && pass "and does not open Firefox again" || bad "Firefox reopened after a desktop restart"
+[ "$(dx "pgrep -u alice -f '^/usr/lib/firefox/firefox --new-instance' | wc -l")" = 1 ] && pass "one Firefox for alice, so no 'already running' dialog" || bad "Firefox main processes: $(dx "pgrep -u alice -f '^/usr/lib/firefox/firefox --new-instance' | wc -l")"
+podman rm -f -t 0 rdpf-ws-alice rdpf-ws-bob >/dev/null
+
+say firefox-only
+# A desktop without attached containers: one tab, Ctrl+Alt+2 and 3 do nothing.
+# Then a launcher socket nobody answers: JupyterLab gets tab 2 and fails to start.
+podman pod rm -f -t 0 "$POD" >/dev/null 2>&1
+podman run -d --name rdpf-ws-solo -p "$PORT:3389" --shm-size 1g -e RDP_MODE=workspace -e RDP_USER=alice -e RDP_PASSWORD=alice-pw "$IMG" >/dev/null
+sx() { podman exec rdpf-ws-solo bash -c "$1"; }
+wait_for 30 'sx "grep -q \"listening to port 3389\" /var/log/xrdp.log" 2>/dev/null' || bad "solo desktop did not start"
+login alice :84
+wait_for 60 'sx "pgrep -u alice -f \"$FIREFOX_RE\" >/dev/null"' && pass "Firefox opens by itself without the other containers" || bad "no Firefox on the solo desktop"
+sleep 15; shot alice :84 8-firefox-only
+key alice :84 ctrl+alt+2; key alice :84 ctrl+alt+3; sleep 3
+! sx "pgrep -u alice -f codium >/dev/null" && ! podman logs rdpf-ws-solo 2>&1 | grep -q '\[workspace\] \(vscode\|jupyter\)' \
+  && pass "Ctrl+Alt+2 and 3 do nothing when those tools are not deployed" || bad "a missing tool was started: $(podman logs rdpf-ws-solo 2>&1 | grep '\[workspace\]' | tail -2)"
+sx 'python3 -c "import socket; socket.socket(socket.AF_UNIX).bind(\"/run/rdp-workspace/jupyter.sock\")"'
+sleep 4; key alice :84 ctrl+alt+2
+wait_for 15 'podman logs rdpf-ws-solo 2>&1 | grep -q "\[workspace\] jupyter:"' && pass "JupyterLab is tab 2 and its failed start is reported" || bad "no failure for a dead launcher"
+sleep 2; shot alice :84 9-jupyter-failed
+pass "screenshot saved: workspace-9-jupyter-failed.png (check 啟動失敗，按一下重試 on the JupyterLab tab)"
+podman rm -f -t 0 rdpf-ws-alice rdpf-ws-solo >/dev/null
 
 finish

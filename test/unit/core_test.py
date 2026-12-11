@@ -73,7 +73,7 @@ class RequestTest(unittest.TestCase):
 
 
 class ToolsTest(unittest.TestCase):
-    def test_three_tools_in_card_order(self):
+    def test_three_tools_in_toolbar_order(self):
         self.assertEqual([t.id for t in core.TOOLS], ["firefox", "vscode", "jupyter"])
 
     def test_window_class_matching_ignores_case(self):
@@ -94,7 +94,7 @@ class ToolsTest(unittest.TestCase):
 class AvailableTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        self.tool = core.Tool("app", "App", "", ("app",), socket=os.path.join(self.dir.name, "app.sock"))
+        self.tool = core.Tool("app", "App", "", ("app",), "light", socket=os.path.join(self.dir.name, "app.sock"))
 
     def tearDown(self):
         self.dir.cleanup()
@@ -102,7 +102,7 @@ class AvailableTest(unittest.TestCase):
     def test_firefox_runs_here_and_is_always_offered(self):
         self.assertTrue(core.available(core.tool("firefox")))
 
-    def test_a_container_left_out_of_the_pod_has_no_card(self):
+    def test_a_container_left_out_of_the_pod_has_no_tab(self):
         self.assertFalse(core.available(self.tool))
 
     def test_offered_once_its_container_serves_the_socket(self):
@@ -136,6 +136,37 @@ class StateTest(unittest.TestCase):
         self.assertEqual(self.state(failed=True, classes=["jupyterlab-desktop"]), "open")
 
 
+class ShortcutTest(unittest.TestCase):
+    def test_numbers_follow_the_offered_tools(self):
+        self.assertEqual(core.numbers(core.TOOLS), {"firefox": 1, "vscode": 2, "jupyter": 3})
+
+    def test_a_missing_tool_leaves_no_gap(self):
+        # Only Firefox and JupyterLab deployed: JupyterLab is Ctrl+Alt+2
+        offered = (core.tool("firefox"), core.tool("jupyter"))
+        self.assertEqual(core.numbers(offered), {"firefox": 1, "jupyter": 2})
+
+    def test_command_takes_a_number_or_an_id(self):
+        numbers = {"firefox": 1, "jupyter": 2}
+        self.assertEqual(core.command("2\n", numbers), "jupyter")
+        self.assertEqual(core.command("firefox", numbers), "firefox")
+
+    def test_a_number_without_a_tab_does_nothing(self):
+        numbers = {"firefox": 1, "jupyter": 2}
+        self.assertIsNone(core.command("3", numbers))
+        self.assertIsNone(core.command("vscode", numbers))
+        self.assertIsNone(core.command("", numbers))
+
+
+class CaptionTest(unittest.TestCase):
+    def test_every_state_says_what_it_is_and_how_to_get_there(self):
+        self.assertEqual(core.caption("closed", 3), "未開啟  ·  Ctrl+Alt+3")
+        self.assertEqual(core.caption("active", 1), "使用中  ·  Ctrl+Alt+1")
+        self.assertEqual(core.caption("failed", 2), "啟動失敗，按一下重試  ·  Ctrl+Alt+2")
+
+    def test_every_state_has_a_text(self):
+        self.assertEqual(set(core.STATE_TEXT), {"closed", "starting", "failed", "open", "active"})
+
+
 class ThemeTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -144,22 +175,32 @@ class ThemeTest(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def test_light_by_default(self):
-        self.assertEqual(core.load_theme(self.file), "light")
+    def test_auto_by_default(self):
+        self.assertEqual(core.load_theme(self.file), "auto")
 
     def test_saved_choice_is_read_back(self):
         core.save_theme(self.file, "dark")
         self.assertEqual(core.load_theme(self.file), "dark")
 
-    def test_garbage_falls_back_to_light(self):
+    def test_garbage_falls_back_to_auto(self):
         os.makedirs(os.path.dirname(self.file))
         with open(self.file, "w") as f:
             f.write("purple\n")
-        self.assertEqual(core.load_theme(self.file), "light")
+        self.assertEqual(core.load_theme(self.file), "auto")
 
-    def test_toggle(self):
-        self.assertEqual(core.other_theme("light"), "dark")
-        self.assertEqual(core.other_theme("dark"), "light")
+    def test_toggle_cycles_auto_light_dark(self):
+        self.assertEqual(core.next_theme("auto"), "light")
+        self.assertEqual(core.next_theme("light"), "dark")
+        self.assertEqual(core.next_theme("dark"), "auto")
+
+    def test_auto_follows_the_tool_in_front(self):
+        self.assertEqual(core.look("auto", core.tool("vscode")), "dark")
+        self.assertEqual(core.look("auto", core.tool("firefox")), "light")
+        self.assertEqual(core.look("auto", None), "light")
+
+    def test_a_pinned_look_wins(self):
+        self.assertEqual(core.look("light", core.tool("vscode")), "light")
+        self.assertEqual(core.look("dark", core.tool("firefox")), "dark")
 
 
 class StrutTest(unittest.TestCase):

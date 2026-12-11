@@ -1,11 +1,13 @@
 #!/usr/bin/python3
-"""Workspace mode desktop: the home screen (one card per tool) and the toolbar.
+"""Workspace mode desktop: the toolbar that switches between the tools.
 
   workspace.py            run the desktop (started by session.sh)
   workspace.py windows    print "name<TAB>active|-<TAB>WxH<TAB>class" for every window;
                           name is the tool's id, or the window class for other windows
 
-Clicking a tool switches to its window, or starts it when it has none.
+Firefox opens by itself once per desktop. Clicking a tab, or Ctrl+Alt+<its
+number> (openbox writes the number into the control pipe), switches to the
+tool's window, or starts the tool when it has none.
 """
 import os
 import subprocess
@@ -25,59 +27,54 @@ import core  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BAR_HEIGHT = 64
-CARD_ICON = 128
-ITEM_ICON = 24
+TOGGLE_WIDTH = 128    # right end of the bar; the tabs share the rest in thirds
+ICON = 24
 START_TIMEOUT = 180   # seconds a tool may take to show its window
+CONTROL = "workspace-ctl"        # pipe in the session dir, written by the shortcuts
+FIREFOX_OPENED = "firefox-opened"  # marker in the session dir
 
-# Light first; .dark overrides. One spacing unit (8px), one radius, one accent.
+# Light first; .dark overrides. The current tab takes the colour of the tool
+# above it and an accent line on the edge it shares with that tool.
 CSS = b"""
 window.ws { background-color: #f4f4f1; color: #1f2328; font-family: "DejaVu Sans"; }
 window.ws.dark { background-color: #1e1f22; color: #e8e8e6; }
-window.ws.bar { background-color: #ffffff; border-top: 1px solid #d9d9d3; }
-window.ws.bar.dark { background-color: #2a2c30; border-top-color: #3c3f45; }
+.empty { font-size: 20px; color: #5f6670; }
+.dark .empty { color: #a0a6ad; }
+
+window.bar { background-color: #f0f0f4; color: #15141a; border-top: 1px solid #d7d7db; }
+window.bar.dark { background-color: #181818; color: #cccccc; border-top-color: #2b2b2b; }
 
 .ws button { background-image: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;
-  color: inherit; padding: 0; outline-color: #1f5fbf; outline-width: 2px; outline-offset: 4px; }
-.dark button { outline-color: #7fb0ff; }
+  color: inherit; padding: 0; border: none; border-radius: 0; background-color: transparent;
+  outline-color: #0061e0; outline-width: 2px; outline-offset: -4px; }
+.dark button { outline-color: #4daafc; }
 
-button.card { background-color: #ffffff; border: 1px solid #d9d9d3; border-radius: 12px;
-  font-size: 32px; font-weight: bold; }
-button.card:hover { border-color: #1f5fbf; box-shadow: inset 0 0 0 1px #1f5fbf; }
-button.card:active { background-color: #e6edf9; }
-button.card.starting { color: #5f6670; }
-button.card.starting image { opacity: 0.35; }
-button.card.failed { border-color: #1f2328; box-shadow: inset 0 0 0 1px #1f2328; }
-.dark button.card { background-color: #2a2c30; border-color: #3c3f45; }
-.dark button.card:hover { border-color: #7fb0ff; box-shadow: inset 0 0 0 1px #7fb0ff; }
-.dark button.card:active { background-color: #363b45; }
-.dark button.card.starting { color: #a0a6ad; }
-.dark button.card.failed { border-color: #e8e8e6; box-shadow: inset 0 0 0 1px #e8e8e6; }
+button.tab { border-right: 1px solid #d7d7db; font-size: 15px; }
+button.tab:hover { background-color: #e4e4e8; }
+button.tab.active { background-color: #ffffff; box-shadow: inset 0 3px 0 #0061e0; }
+.dark button.tab { border-right-color: #2b2b2b; }
+.dark button.tab:hover { background-color: #222222; }
+.dark button.tab.active { background-color: #1f1f1f; box-shadow: inset 0 3px 0 #0078d4; }
+button.tab.active .name { font-weight: bold; }
+button.tab.closed image, button.tab.closed .name { opacity: 0.5; }
 
-.badge { background-color: #1f2328; color: #ffffff; border-radius: 16px;
-  min-width: 32px; min-height: 32px; font-size: 20px; font-weight: bold; }
-.dark .badge { background-color: #e8e8e6; color: #1e1f22; }
+.caption { font-size: 11px; color: #5b5b66; }
+.dark .caption { color: #9d9d9d; }
+button.tab.failed .caption { color: #d70022; font-weight: bold; }
+.dark button.tab.failed .caption { color: #ff6b6b; }
+.dot { font-size: 9px; color: #0061e0; }
+.dark .dot { color: #4daafc; }
+.badge { font-size: 12px; font-weight: bold; color: #ffffff; background-color: #d70022;
+  border-radius: 9px; min-width: 18px; min-height: 18px; }
 
-progressbar trough { min-height: 4px; min-width: 128px; border: none; border-radius: 2px; background-color: #d9d9d3; }
-progressbar progress { min-height: 4px; border: none; border-radius: 2px; background-color: #1f5fbf; }
-.dark progressbar trough { background-color: #3c3f45; }
-.dark progressbar progress { background-color: #7fb0ff; }
-
-button.item { background-color: transparent; border: none; border-radius: 12px; font-size: 16px; }
-button.item:hover { background-color: #f4f4f1; }
-button.item.open, button.item.active { color: #1f5fbf; }
-button.item.active, button.item.failed { font-weight: bold; }
-button.item.starting { color: #5f6670; }
-.dark button.item:hover { background-color: #363b45; }
-.dark button.item.open, .dark button.item.active { color: #7fb0ff; }
-.dark button.item.starting { color: #a0a6ad; }
-
-button.toggle { background-color: transparent; border: 1px solid #d9d9d3; border-radius: 12px; font-size: 20px; }
-button.toggle:hover { border-color: #1f5fbf; }
-.dark button.toggle { border-color: #3c3f45; }
-.dark button.toggle:hover { border-color: #7fb0ff; }
+button.toggle { border: 1px solid #d7d7db; border-radius: 12px; font-size: 13px; padding: 0 12px; }
+button.toggle:hover { border-color: #0061e0; }
+.dark button.toggle { border-color: #3c3c3c; }
+.dark button.toggle:hover { border-color: #4daafc; }
 """
 
-STATES = ("closed", "starting", "failed", "open", "active")
+STATES = tuple(core.STATE_TEXT)
+TOGGLE_LABEL = {"auto": "◐ 自動", "light": "☀ 淺色", "dark": "☾ 深色"}
 
 
 def window_class(win):
@@ -107,11 +104,12 @@ class Desktop:
         self.display = core.display_name(os.environ.get("DISPLAY"))
         self.theme_file = os.path.join(GLib.get_user_config_dir(), "rdp-workspace", "theme")
         self.theme = core.load_theme(self.theme_file)
+        self.current = None    # the tool whose window is in front, or None
+        self.offered = ()      # tools with a tab, in toolbar order
+        self.numbers = {}      # tool id -> shortcut number
         self.starting = {}     # tool id -> GLib timeout source
         self.failed = set()
-        self.cards = {}        # tool id -> widgets of its card
-        self.items = {}        # tool id -> widgets of its toolbar item
-        self.toggles = []
+        self.tabs = {}         # tool id -> widgets of its tab
 
         provider = Gtk.CssProvider()
         provider.load_from_data(CSS)
@@ -121,17 +119,19 @@ class Desktop:
 
         self.home = self.build_home()
         self.bar = self.build_bar()
-        self.apply_theme()
-        self.layout()
         self.home.show_all()
+        self.bar.show_all()
+        self.layout()
 
         self.gdk_screen.connect("size-changed", lambda *_: self.layout())
         self.wnck = wnck_screen()
         for signal in ("window-opened", "window-closed", "active-window-changed"):
             self.wnck.connect(signal, lambda *_: self.refresh())
         self.refresh()
+        self.listen()
         # An attached container may serve its socket only after the desktop is up
         GLib.timeout_add_seconds(2, lambda: self.refresh() or True)
+        self.open_firefox_once()
 
     # ---- widgets -------------------------------------------------------
 
@@ -146,62 +146,12 @@ class Desktop:
         win.connect("delete-event", lambda *_: True)
         return win
 
-    def icon(self, t, size):
-        return GdkPixbuf.Pixbuf.new_from_file_at_size(os.path.join(HERE, t.icon), size, size)
-
-    def toggle_button(self):
-        button = Gtk.Button()
-        button.get_style_context().add_class("toggle")
-        button.set_size_request(48, 48)
-        button.get_accessible().set_name("切換深色與淺色")
-        button.connect("clicked", lambda *_: self.toggle_theme())
-        self.toggles.append(button)
-        return button
-
     def build_home(self):
+        """The desktop behind the tools; seen only when every tool is closed."""
         win = self.window("workspace-home", Gdk.WindowTypeHint.DESKTOP)
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=32)
-        row.set_halign(Gtk.Align.CENTER)
-        row.set_valign(Gtk.Align.CENTER)
-        for t in core.TOOLS:
-            image = Gtk.Image()
-            label = Gtk.Label(label=t.label)
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=40)
-            box.set_valign(Gtk.Align.CENTER)
-            box.pack_start(image, False, False, 0)
-            box.pack_start(label, False, False, 0)
-            progress = Gtk.ProgressBar()
-            progress.set_halign(Gtk.Align.CENTER)
-            progress.set_valign(Gtk.Align.END)
-            progress.set_margin_bottom(24)
-            progress.set_no_show_all(True)
-            badge = Gtk.Label(label="!")
-            badge.get_style_context().add_class("badge")
-            badge.set_halign(Gtk.Align.END)
-            badge.set_valign(Gtk.Align.START)
-            badge.set_margin_top(16)
-            badge.set_margin_end(16)
-            badge.set_no_show_all(True)
-            overlay = Gtk.Overlay()
-            overlay.add(box)
-            overlay.add_overlay(progress)
-            overlay.add_overlay(badge)
-            button = Gtk.Button()
-            button.add(overlay)
-            button.set_size_request(320, 320)
-            button.get_style_context().add_class("card")
-            button.connect("clicked", lambda _b, tool=t: self.activate(tool))
-            row.pack_start(button, False, False, 0)
-            self.cards[t.id] = dict(button=button, image=image, progress=progress, badge=badge, size=CARD_ICON)
-        toggle = self.toggle_button()
-        toggle.set_halign(Gtk.Align.END)
-        toggle.set_valign(Gtk.Align.START)
-        toggle.set_margin_top(24)
-        toggle.set_margin_end(24)
-        overlay = Gtk.Overlay()
-        overlay.add(row)
-        overlay.add_overlay(toggle)
-        win.add(overlay)
+        self.empty = Gtk.Label()
+        self.empty.get_style_context().add_class("empty")
+        win.add(self.empty)
         return win
 
     def build_bar(self):
@@ -209,26 +159,48 @@ class Desktop:
         win.get_style_context().add_class("bar")
         win.set_keep_above(True)
         win.set_accept_focus(False)
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        row.set_margin_start(16)
-        row.set_margin_end(16)
-        row.set_valign(Gtk.Align.CENTER)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         for t in core.TOOLS:
-            image = Gtk.Image()
-            label = Gtk.Label(label=t.label)
-            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            image = Gtk.Image.new_from_pixbuf(
+                GdkPixbuf.Pixbuf.new_from_file_at_size(os.path.join(HERE, t.icon), ICON, ICON))
+            name = Gtk.Label(label=t.label, xalign=0)
+            name.get_style_context().add_class("name")
+            dot = Gtk.Label(label="●")
+            dot.get_style_context().add_class("dot")
+            spinner = Gtk.Spinner()
+            badge = Gtk.Label(label="!")
+            badge.get_style_context().add_class("badge")
+            badge.set_valign(Gtk.Align.CENTER)
+            title = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            for w in (name, dot, spinner, badge):
+                title.pack_start(w, False, False, 0)
+            for w in (dot, spinner, badge):
+                w.set_no_show_all(True)
+            caption = Gtk.Label(xalign=0)
+            caption.get_style_context().add_class("caption")
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            text.set_valign(Gtk.Align.CENTER)
+            text.pack_start(title, False, False, 0)
+            text.pack_start(caption, False, False, 0)
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
             box.set_halign(Gtk.Align.CENTER)
             box.pack_start(image, False, False, 0)
-            box.pack_start(label, False, False, 0)
+            box.pack_start(text, False, False, 0)
             button = Gtk.Button()
             button.add(box)
-            # Same width for every item, so a bold label never moves its neighbours
-            button.set_size_request(168, 48)
-            button.get_style_context().add_class("item")
+            button.get_style_context().add_class("tab")
             button.connect("clicked", lambda _b, tool=t: self.activate(tool))
+            button.set_no_show_all(True)
+            box.show_all()
             row.pack_start(button, False, False, 0)
-            self.items[t.id] = dict(button=button, image=image, label=label, size=ITEM_ICON)
-        row.pack_end(self.toggle_button(), False, False, 0)
+            self.tabs[t.id] = dict(button=button, dot=dot, spinner=spinner, badge=badge, caption=caption)
+        self.toggle = Gtk.Button()
+        self.toggle.get_style_context().add_class("toggle")
+        self.toggle.set_valign(Gtk.Align.CENTER)
+        self.toggle.set_size_request(-1, 40)
+        self.toggle.set_tooltip_text("工具列配色：自動跟著目前的程式，或固定淺色／深色")
+        self.toggle.connect("clicked", lambda *_: self.toggle_theme())
+        row.pack_end(self.toggle, False, False, 12)
         win.add(row)
         win.connect("realize", lambda *_: self.reserve())
         return win
@@ -247,6 +219,9 @@ class Desktop:
         self.bar.set_size_request(width, BAR_HEIGHT)
         self.bar.resize(width, BAR_HEIGHT)
         self.bar.move(0, height - BAR_HEIGHT)
+        # Always a third, so one or two tabs keep the size they have among three
+        for widgets in self.tabs.values():
+            widgets["button"].set_size_request((width - TOGGLE_WIDTH) // len(core.TOOLS), BAR_HEIGHT - 1)
         self.reserve()
 
     def reserve(self):
@@ -260,18 +235,14 @@ class Desktop:
                            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def apply_theme(self):
-        dark = self.theme == "dark"
+        dark = core.look(self.theme, self.current) == "dark"
         for win in (self.home, self.bar):
             context = win.get_style_context()
             (context.add_class if dark else context.remove_class)("dark")
-        for button in self.toggles:
-            button.set_label("☀" if dark else "☾")   # sun / moon
-        for group in (self.cards, self.items):
-            for tool_id, widgets in group.items():
-                widgets["image"].set_from_pixbuf(self.icon(core.tool(tool_id), widgets["size"]))
+        self.toggle.set_label(TOGGLE_LABEL[self.theme])
 
     def toggle_theme(self):
-        self.theme = core.other_theme(self.theme)
+        self.theme = core.next_theme(self.theme)
         try:
             core.save_theme(self.theme_file, self.theme)
         except OSError as e:
@@ -287,32 +258,32 @@ class Desktop:
         classes = [window_class(w) for w in self.wnck.get_windows()]
         active_window = self.wnck.get_active_window()
         active = window_class(active_window) if active_window is not None else None
-        busy = False
+        self.current = core.owner(active)
+        self.offered = tuple(t for t in core.TOOLS if core.available(t))
+        self.numbers = core.numbers(self.offered)
+        any_window = False
         for t in core.TOOLS:
             s = core.state(t, classes, active, t.id in self.starting, t.id in self.failed)
             if s in ("open", "active"):
                 self.settle(t)
-            busy = busy or s != "closed"
-            for group in (self.cards, self.items):
-                widgets = group.get(t.id)
-                if widgets is None:
-                    continue
-                context = widgets["button"].get_style_context()
-                for name in STATES:
-                    (context.add_class if name == s else context.remove_class)(name)
-                if "label" in widgets:
-                    widgets["label"].set_text(t.label + {"starting": "…", "failed": " !"}.get(s, ""))
-                if "progress" in widgets:
-                    widgets["progress"].set_visible(s == "starting")
-                    widgets["badge"].set_visible(s == "failed")
-        if busy and not self.bar.get_visible():
-            self.bar.show_all()
-            self.layout()
-        elif not busy and self.bar.get_visible():
-            self.bar.hide()
-        for t in core.TOOLS:
-            for group in (self.cards, self.items):
-                group[t.id]["button"].set_visible(core.available(t))
+                any_window = True
+            w = self.tabs[t.id]
+            context = w["button"].get_style_context()
+            for name in STATES:
+                (context.add_class if name == s else context.remove_class)(name)
+            w["dot"].set_visible(s in ("open", "active"))
+            w["spinner"].set_visible(s == "starting")
+            (w["spinner"].start if s == "starting" else w["spinner"].stop)()
+            w["badge"].set_visible(s == "failed")
+            n = self.numbers.get(t.id)
+            w["button"].set_visible(n is not None)
+            if n is not None:
+                w["caption"].set_text(core.caption(s, n))
+        last = len(self.offered)
+        self.empty.set_text("" if any_window else
+                            f"按下方的分頁，或按 Ctrl+Alt+1～{last}，開啟程式" if last > 1 else
+                            "按下方的分頁，或按 Ctrl+Alt+1，開啟 Firefox")
+        self.apply_theme()
 
     def settle(self, t):
         source = self.starting.pop(t.id, None)
@@ -326,23 +297,17 @@ class Desktop:
         self.failed.add(t.id)
         self.refresh()
 
-    def pulse(self):
-        for tool_id in self.starting:
-            card = self.cards.get(tool_id)
-            if card:
-                card["progress"].pulse()
-        return bool(self.starting)
-
     def activate(self, t):
         windows = self.tool_windows(t)
         if windows:
-            windows[-1].activate(Gtk.get_current_event_time())
+            # A shortcut comes without a Gtk event; with timestamp 0 openbox
+            # raises the window but leaves the focus where it was
+            when = Gtk.get_current_event_time() or GdkX11.x11_get_server_time(self.bar.get_window())
+            windows[-1].activate(when)
             return
         if t.id in self.starting:
             return
         self.failed.discard(t.id)
-        if not self.starting:
-            GLib.timeout_add(150, self.pulse)
         self.starting[t.id] = GLib.timeout_add_seconds(
             START_TIMEOUT, lambda: self.fail(t, f"no window after {START_TIMEOUT}s") or False)
         self.refresh()
@@ -369,6 +334,33 @@ class Desktop:
         except OSError as e:
             return False, str(e)
         return True, ""
+
+    def open_firefox_once(self):
+        """Firefox comes up after login; not again when this process restarts
+        or the user reconnects to the same desktop."""
+        marker = os.path.join(self.session, FIREFOX_OPENED)
+        if os.path.exists(marker):
+            return
+        open(marker, "w").close()
+        self.activate(core.tool("firefox"))
+
+    # ---- shortcuts -----------------------------------------------------
+
+    def listen(self):
+        """Ctrl+Alt+<n> in openbox's rc.xml writes "<n>" into this pipe."""
+        path = os.path.join(self.session, CONTROL)
+        if not os.path.exists(path):
+            os.mkfifo(path, 0o600)
+        # Opened for writing too, so the pipe never reports end-of-file
+        self.control = os.fdopen(os.open(path, os.O_RDWR | os.O_NONBLOCK), "r")
+        GLib.io_add_watch(self.control, GLib.PRIORITY_DEFAULT, GLib.IO_IN, self.on_command)
+
+    def on_command(self, *_):
+        for line in self.control.read().splitlines():
+            tool_id = core.command(line, self.numbers)
+            if tool_id:
+                self.activate(core.tool(tool_id))
+        return True
 
 
 def main():

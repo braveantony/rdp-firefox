@@ -6,9 +6,7 @@
 
 登入一個遠端桌面，就能開啟 Firefox、VSCodium、JupyterLab 三個工具；整個 Pod 只有一套 xrdp。VSCodium 和 JupyterLab 可以只部署其中一個，或都不部署。
 
-![登入後的三張卡片](images/workspace-01-home.png)
-
-（截圖是舊版，第一張卡片現在是 Firefox。）
+![登入後直接是 Firefox，底部是切換工具的分頁](images/workspace-01-firefox.png)
 
 ## 什麼時候用
 
@@ -19,29 +17,29 @@
 | | kiosk 模式（預設） | 工作區模式 |
 | --- | --- | --- |
 | 設定 | 不設定，或 `RDP_MODE=kiosk` | `RDP_MODE=workspace` |
-| 登入後看到 | 全螢幕的 Firefox | 卡片：Firefox，加上有部署的 VSCodium、JupyterLab |
+| 登入後看到 | 全螢幕的 Firefox | Firefox，底部一排分頁：Firefox，加上有部署的 VSCodium、JupyterLab |
 | 桌面 | 每條連線一個，斷線 2 分鐘後關閉 | 每個帳號一個，重新連線會接回原本的桌面 |
 | home | 每條連線一個暫時的 home | 帳號自己的 `/home/<帳號>`，斷線、重新連線後檔案都還在；Pod 重建才會清空，見[保留 home 的檔案](#保留-home-的檔案) |
 | 分享桌面（`-share` 版） | 可以 | 不啟用，見[限制](#限制) |
 
 ## 怎麼用
 
-1. 用遠端桌面連線登入，畫面上是卡片，每個有部署的工具一張。
-2. 按一張卡片，工具開啟後畫面底部會出現工具列。
-3. 工具列上的工具和卡片相同。按一下：還沒開的會啟動，已經開的會切換過去。
-4. 工具列上的字表示狀態：
+1. 用遠端桌面連線登入，Firefox 會自己開啟。同一個桌面只自動開這一次：斷線後重新連線、或關掉 Firefox，都不會再自動開。
+2. 畫面底部是一排分頁，每個有部署的工具一個，依序是 Firefox、VSCodium、JupyterLab。按一下分頁：還沒開的會啟動，已經開的會切換過去。
+3. 也可以用鍵盤：`Ctrl+Alt+1` 是第一個分頁，`Ctrl+Alt+2` 是第二個，以此類推。號碼跟著有部署的工具排，例如只部署 Firefox 和 JupyterLab 時，JupyterLab 是 `Ctrl+Alt+2`。每個分頁下方的小字會寫出它的號碼。
+4. 分頁下方的小字也寫出狀態：
 
-   | 樣子 | 意思 |
-   | --- | --- |
-   | 黑色字 | 還沒開啟 |
-   | 名稱後面有 `…` | 啟動中 |
-   | 藍色字 | 已開啟 |
-   | 藍色粗體字 | 目前的視窗 |
-   | 名稱後面有 `!` | 啟動失敗，再按一次會重試 |
+   | 小字 | 分頁的樣子 | 意思 |
+   | --- | --- | --- |
+   | 未開啟 | 圖示和名稱變淡 | 還沒開啟，按一下就啟動 |
+   | 啟動中… | 名稱旁邊轉圈 | 正在啟動，JupyterLab 第一次大約要半分鐘 |
+   | 已開啟 | 名稱旁邊一個藍點 | 開著，但不在最前面 |
+   | 使用中 | 底色和上方的程式相同，上緣一條藍線，名稱是粗體 | 目前在最前面的程式 |
+   | 啟動失敗，按一下重試 | 紅色字和紅色驚嘆號 | 沒有啟動成功，再按一次會重試 |
 
-5. 最右邊的按鈕切換深色與淺色，選擇會記住。它只改變卡片和工具列，三個工具各自的主題不會跟著變。
+5. 分頁列的顏色預設跟著目前的程式：VSCodium 在前面時是深色，Firefox 和 JupyterLab 在前面時是淺色。最右邊的按鈕依序切換「◐ 自動」「☀ 淺色」「☾ 深色」，選擇會記住。它只改變分頁列，三個工具各自的主題不會跟著變。
 
-![開啟 VSCodium 後的工具列](images/workspace-02-toolbar.png)
+![VSCodium 在前面時，分頁列跟著變深色](images/workspace-02-toolbar.png)
 
 Firefox 開啟時只有一個空白分頁，書籤列有四個書籤，對應四個 Web 終端機：tkcdc（`localhost:2210`，SSH 到 tkcdc）、tkadm（`2211`，SSH 到 tkadm）、lkhadm（`2212`，SSH 到 lkhadm）、local-bash（`2222`，本機 bash）。JupyterLab 第一次開啟大約需要半分鐘。
 
@@ -49,15 +47,15 @@ Firefox 開啟時只有一個空白分頁，書籤列有四個書籤，對應四
 
 ![工作區模式的架構](architecture/workspace-architecture.png)
 
-圖上的編號對應右側的步驟（圖還是舊版：tkadm 卡片現在是 Firefox 卡片，終端機現在有四個）。一個 Pod 裡最多三個 container，各用自己的映像檔：
+圖上的編號對應右側的步驟（圖還是舊版：登入後原本是卡片，現在直接開 Firefox；終端機現在有四個）。一個 Pod 裡最多三個 container，各用自己的映像檔：
 
 | container | 映像檔 | 模式 | 做什麼 |
 | --- | --- | --- | --- |
-| `desktop` | rdp-firefox | `RDP_MODE=workspace` | xrdp、桌面、卡片與工具列、Firefox 與 Web 終端機。一定會部署 |
+| `desktop` | rdp-firefox | `RDP_MODE=workspace` | xrdp、桌面、底部的分頁列、Firefox 與 Web 終端機。一定會部署 |
 | `vscode` | rdp-vscode | `RDP_MODE=attached` | 執行 VSCodium。可不部署 |
 | `jupyter` | rdp-jupyter | `RDP_MODE=attached` | 執行 JupyterLab。可不部署 |
 
-桌面只替有提供 socket 的 container 顯示卡片，所以沒部署的工具不會出現。
+桌面只替有提供 socket 的 container 顯示分頁和快捷鍵，所以沒部署的工具不會出現。
 
 按下 VSCodium 或 JupyterLab 時：
 
@@ -112,7 +110,7 @@ components:
 - apps/jupyter      # JupyterLab
 ```
 
-刪掉或註解掉一行，那個 container 就不會部署，Kubernetes 也不會下載它的映像檔，桌面上不會有它的卡片。例如只要 Firefox 和 VSCodium：
+刪掉或註解掉一行，那個 container 就不會部署，Kubernetes 也不會下載它的映像檔，底部也不會有它的分頁。例如只要 Firefox 和 VSCodium：
 
 ```yaml
 components:
@@ -242,7 +240,7 @@ bash test/unit/workspace.test.sh
 bash test/image/workspace.test.sh
 ```
 
-`workspace.test.sh` 在一個 podman pod 裡開三個 container（另外先測 kiosk 模式），從 xrdp 登入畫面登入，用滑鼠按卡片和工具列，檢查兩個帳號互不影響、斷線重連後桌面還在。它需要 `localhost/rdp-vscode:dev` 和 `localhost/rdp-jupyter:dev`（或用 `VSCODE_IMAGE`、`JUPYTER_IMAGE` 指定）。截圖在 `test/e2e/out/`。
+`workspace.test.sh` 在一個 podman pod 裡開三個 container（另外先測 kiosk 模式），從 xrdp 登入畫面登入，用滑鼠按分頁、用 `Ctrl+Alt+數字` 切換，檢查分頁列的顏色、兩個帳號互不影響、斷線重連後桌面還在且 Firefox 沒有重開；最後在只有 `desktop` 的桌面上檢查只剩 Firefox 分頁，以及 JupyterLab 啟動失敗時的樣子。它需要 `localhost/rdp-vscode:dev` 和 `localhost/rdp-jupyter:dev`（或用 `VSCODE_IMAGE`、`JUPYTER_IMAGE` 指定）。截圖在 `test/e2e/out/`。
 
 ## 限制
 

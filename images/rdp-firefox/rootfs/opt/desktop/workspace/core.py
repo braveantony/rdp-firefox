@@ -1,16 +1,19 @@
 """Workspace mode: the parts that need no X server.
 
-The desktop shows three tools. Firefox runs here; VSCodium and JupyterLab run
-in other containers of the pod and are started by asking their launcher over a
-unix socket. Those containers are optional: a tool whose container serves no
-socket gets no card.
+The toolbar shows up to three tools. Firefox runs here; VSCodium and JupyterLab
+run in other containers of the pod and are started by asking their launcher
+over a unix socket. Those containers are optional: a tool whose container
+serves no socket gets no tab and no shortcut.
 """
 import os
 import re
 import socket
 from dataclasses import dataclass
 
-THEMES = ("light", "dark")
+# Toolbar look: "auto" follows the current tool, the other two pin it
+THEMES = ("auto", "light", "dark")
+STATE_TEXT = {"closed": "未開啟", "starting": "啟動中…", "failed": "啟動失敗，按一下重試",
+              "open": "已開啟", "active": "使用中"}
 
 
 @dataclass(frozen=True)
@@ -19,6 +22,7 @@ class Tool:
     label: str
     icon: str            # image file (relative to this directory)
     classes: tuple       # WM_CLASS names of its windows, lower case
+    look: str            # "light" or "dark": its default colours, which the toolbar copies
     socket: str = ""     # launcher socket, for tools in other containers
 
     def owns(self, wm_class):
@@ -26,18 +30,47 @@ class Tool:
 
 
 TOOLS = (
-    Tool("firefox", "Firefox", "/usr/share/icons/hicolor/128x128/apps/firefox.png", ("firefox", "firefox-default", "navigator")),
-    Tool("vscode", "VSCodium", "icons/vscodium.png", ("vscodium", "codium", "com.visualstudio.codeoss"),
+    Tool("firefox", "Firefox", "/usr/share/icons/hicolor/128x128/apps/firefox.png",
+         ("firefox", "firefox-default", "navigator"), "light"),
+    Tool("vscode", "VSCodium", "icons/vscodium.png", ("vscodium", "codium", "com.visualstudio.codeoss"), "dark",
          socket=os.environ.get("VSCODE_SOCKET", "/run/rdp-workspace/vscode.sock")),
-    Tool("jupyter", "JupyterLab", "icons/jupyterlab.svg", ("jupyterlab-desktop", "jupyterlab"),
+    Tool("jupyter", "JupyterLab", "icons/jupyterlab.svg", ("jupyterlab-desktop", "jupyterlab"), "light",
          socket=os.environ.get("JUPYTER_SOCKET", "/run/rdp-workspace/jupyter.sock")),
 )
 
 
 def available(t):
     """A tool from another container is offered only while that container serves
-    its socket, so a container left out of the pod has no card."""
+    its socket, so a container left out of the pod has no tab."""
     return not t.socket or os.path.exists(t.socket)
+
+
+def numbers(tools):
+    """Shortcut number of each offered tool: Ctrl+Alt+1, 2, 3 in toolbar order.
+    `tools` are the offered ones, so a missing container leaves no gap."""
+    return {t.id: n for n, t in enumerate(tools, 1)}
+
+
+def caption(state, number):
+    """The small line under a tool's name: its state and its shortcut."""
+    return f"{STATE_TEXT[state]}  ·  Ctrl+Alt+{number}"
+
+
+def command(line, numbers):
+    """The tool id a shortcut asks for ("2" or "vscode"), or None."""
+    line = line.strip()
+    for tool_id, n in numbers.items():
+        if line in (tool_id, str(n)):
+            return tool_id
+    return None
+
+
+def look(theme, current):
+    """light or dark for the toolbar: the current tool's own look under "auto"
+    (light when no tool is in front), otherwise the pinned one."""
+    if theme != "auto":
+        return theme
+    return current.look if current else "light"
 
 
 def owner(wm_class):
@@ -94,8 +127,8 @@ def load_theme(path):
         with open(path) as f:
             value = f.read().strip()
     except OSError:
-        return "light"
-    return value if value in THEMES else "light"
+        return "auto"
+    return value if value in THEMES else "auto"
 
 
 def save_theme(path, theme):
@@ -104,8 +137,9 @@ def save_theme(path, theme):
         f.write(theme + "\n")
 
 
-def other_theme(theme):
-    return "dark" if theme == "light" else "light"
+def next_theme(theme):
+    """The toggle cycles auto -> light -> dark -> auto."""
+    return THEMES[(THEMES.index(theme) + 1) % len(THEMES)]
 
 
 def strut(screen_width, height):
