@@ -70,19 +70,7 @@ SSH 終端機連的主機要另外部署，本 repo 不提供，見 [Known Limit
 
 Dock 和快捷鍵怎麼用、修改帳號密碼、給多人同時使用、在 Pod 重建後保留家目錄的檔案，以及移除部署的步驟，都在 [docs/workspace-mode.md](docs/workspace-mode.md)。
 
-### kiosk 模式（全螢幕 Firefox）
-
-一行指令部署：
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.9-share/install.sh | bash
-```
-
-腳本會部署到 namespace `taroko`（沒有就建立），完成後印出每個節點的連線位址。用遠端桌面連線到 `<節點 IP>:30389`，帳號 `k8suser`、密碼 `k8suser`。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是全螢幕的 Firefox：
-
-![全螢幕的 Firefox](docs/images/03-firefox.png)
-
-設定多個帳號、更換映像檔、升級與移除的步驟，都在 [docs/install.md](docs/install.md)。Firefox、Web 終端機、輸入中文和分享桌面怎麼用，見[使用手冊](docs/user-guide.md)。
+kiosk 模式（登入後只有全螢幕的 Firefox）仍可使用，安裝步驟見 [docs/install.md 的「快速開始（一個帳號）」](docs/install.md#快速開始一個帳號)。
 
 ## Configuration
 
