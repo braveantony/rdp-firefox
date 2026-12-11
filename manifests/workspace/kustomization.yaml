@@ -1,14 +1,20 @@
-# Workspace: one Pod with three containers (desktop, vscode, jupyter) and one xrdp.
+# Workspace: one Pod with xrdp, Firefox and the apps you pick below.
 #   edit users.txt, then: kubectl apply -k manifests/workspace
 # The Secret name gets a content hash, so changing users.txt rolls the pod.
-# See docs/workspace-mode.md.
+# The namespace must exist; it is shared with other workloads, so it is not
+# part of these manifests. See docs/workspace-mode.md.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: web-workspace
+namespace: taroko
 resources:
-- namespace.yaml
 - deployment.yaml
 - service.yaml
+# Firefox is always deployed. Each app below is its own container in the pod:
+# delete or comment out a line and that container is not deployed, its image
+# is never pulled, and the desktop shows no card for it.
+components:
+- apps/vscode       # VSCodium
+- apps/jupyter      # JupyterLab
 secretGenerator:
 - name: workspace-users
   files:

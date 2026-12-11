@@ -13,9 +13,12 @@ spec:
     metadata:
       labels:
         app: workspace
+      annotations:            # kubectl exec/logs go to the desktop; the apps' containers come first
+        kubectl.kubernetes.io/default-container: desktop
     spec:
       containers:
-      # The only container users connect to: xrdp, the home screen and the toolbar.
+      # The only container users connect to: xrdp, Firefox, the home screen and the toolbar.
+      # VSCodium and JupyterLab are containers added by the components in apps/.
       # Runs as root: xrdp-sesman needs PAM and setuid to the login accounts.
       - name: desktop
         image: ghcr.io/braveantony/rdp-firefox
@@ -25,14 +28,12 @@ spec:
         env:
         - name: RDP_MODE
           value: workspace
-        - name: USERS_FILE            # 三個 container 讀同一份帳號檔案，UID 才會一致
+        - name: USERS_FILE            # 每個 container 讀同一份帳號檔案，UID 才會一致
           value: /etc/workspace/users
         - name: MAX_SESSIONS          # 同時存在的桌面數上限；一個帳號一個桌面
           value: "4"
         - name: DISCONNECTED_TIMEOUT  # 斷線後桌面保留的秒數
           value: "28800"
-        - name: SSH_TARGET            # tkadm 視窗的 SSH 目標
-          value: "tkadm.taroko"
         ports:
         - name: rdp
           containerPort: 3389
@@ -53,7 +54,7 @@ spec:
           limits:
             cpu: "4"
             memory: "4Gi"
-        volumeMounts: &mounts
+        volumeMounts:
         - name: users
           mountPath: /etc/workspace
           readOnly: true
@@ -63,50 +64,12 @@ spec:
           mountPath: /run/rdp-workspace
         - name: dshm
           mountPath: /dev/shm
-      # No xrdp here: VSCodium starts when the desktop asks, and draws on its display.
-      # Runs as root: the launcher switches to the account that asked.
-      - name: vscode
-        image: ghcr.io/braveantony/rdp-vscode
-        imagePullPolicy: IfNotPresent
-        securityContext:
-          allowPrivilegeEscalation: false
-        env:
-        - name: RDP_MODE
-          value: attached
-        - name: USERS_FILE
-          value: /etc/workspace/users
-        resources:
-          requests:
-            cpu: 200m
-            memory: "512Mi"
-          limits:
-            cpu: "4"
-            memory: "4Gi"
-        volumeMounts: *mounts
-      - name: jupyter
-        image: ghcr.io/braveantony/rdp-jupyter
-        imagePullPolicy: IfNotPresent
-        securityContext:
-          allowPrivilegeEscalation: false
-        env:
-        - name: RDP_MODE
-          value: attached
-        - name: USERS_FILE
-          value: /etc/workspace/users
-        resources:
-          requests:
-            cpu: 200m
-            memory: "512Mi"
-          limits:
-            cpu: "4"
-            memory: "4Gi"
-        volumeMounts: *mounts
       volumes:
       - name: users            # 帳號清單：一行一個「帳號:密碼」
         secret:
           secretName: workspace-users
           defaultMode: 0400
-      - name: home             # 每個帳號的 home，三個 container 共用；Pod 重建就清空（要保留見 docs/workspace-mode.md）
+      - name: home             # 每個帳號的 home，pod 內所有 container 共用；Pod 重建就清空（要保留見 docs/workspace-mode.md）
         emptyDir: {}
       - name: run              # 啟動服務的 socket；Pod 重啟就清空
         emptyDir: {}

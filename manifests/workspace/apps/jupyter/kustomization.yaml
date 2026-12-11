@@ -1,0 +1,7 @@
+# Adds the jupyter container to the workspace pod; listed under components in
+# ../../kustomization.yaml. Without it the image is never pulled and the
+# desktop shows no card for it.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+- path: container.yaml

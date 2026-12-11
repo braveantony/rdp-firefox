@@ -44,7 +44,7 @@ trap cleanup EXIT
 
 forward() {   # (re)start a port-forward to the Service on 127.0.0.1:$port
   [ -z "${pf:-}" ] || kill "$pf" 2>/dev/null
-  kubectl -n web-workspace port-forward svc/firefox-rdp $port:3389 >/dev/null 2>&1 &
+  kubectl -n taroko port-forward svc/rdp-firefox $port:3389 >/dev/null 2>&1 &
   pf=$!
   sleep 3
 }
@@ -58,7 +58,7 @@ login() {     # login <name> <user> <password>
 }
 
 xorg_users() {
-  kubectl -n web-workspace exec deploy/firefox-rdp -- ps -o user,args \
+  kubectl -n taroko exec deploy/firefox-rdp -- ps -o user,args \
     | awk '$2 ~ /Xorg$/ {print $1}' | sort | paste -sd ' '
 }
 
@@ -121,7 +121,7 @@ images:
   newName: ${image%:*}
   newTag: ${image##*:}
 EOF
-kubectl apply -k "$overlay" && kubectl -n web-workspace rollout status deploy/firefox-rdp --timeout=600s \
+kubectl apply -k "$overlay" && kubectl -n taroko rollout status deploy/firefox-rdp --timeout=600s \
   && pass "kubectl apply -k manifests/multi-user" || bad "kubectl apply -k manifests/multi-user"
 rm -rf "$overlay"
 forward

@@ -11,13 +11,15 @@
 #   RDP_FIREFOX_IMAGE  image to run instead of the one in manifests/base
 #   RDP_FIREFOX_RAW    where to fetch manifests/base from (default: raw.githubusercontent.com)
 #
-# Uninstall: kubectl delete namespace web-workspace
+# Uninstall (taroko is shared with other workloads; do not delete the namespace):
+#   kubectl -n taroko delete deploy/firefox-rdp svc/rdp-firefox
+#   kubectl -n taroko delete secret -l app.kubernetes.io/part-of=rdp-firefox
 set -euo pipefail
 
 main() {
   local ref=${RDP_FIREFOX_REF:-main}
   local raw=${RDP_FIREFOX_RAW:-https://raw.githubusercontent.com/braveantony/rdp-firefox/$ref}
-  local ns=web-workspace
+  local ns=taroko
 
   need kubectl
   need curl
@@ -31,7 +33,7 @@ main() {
   say "Fetching manifests/base ($ref)"
   mkdir -p "$tmp/base"
   local f
-  for f in kustomization.yaml namespace.yaml deployment.yaml service.yaml; do
+  for f in kustomization.yaml deployment.yaml service.yaml; do
     curl -fsSL "$raw/manifests/base/$f" -o "$tmp/base/$f" || die "cannot download manifests/base/$f from $raw"
   done
 
@@ -44,6 +46,9 @@ main() {
     echo "- base"
     echo "secretGenerator:"
     echo "- name: firefox-rdp-users"
+    echo "  options:"
+    echo "    labels:"
+    echo "      app.kubernetes.io/part-of: rdp-firefox"
     echo "  files:"
     echo "  - users=users.txt"
     if [ -n "${RDP_FIREFOX_IMAGE:-}" ]; then
@@ -60,6 +65,8 @@ main() {
     fi
   } > "$tmp/kustomization.yaml"
 
+  # The namespace is shared with other workloads, so the manifests leave it out
+  kubectl get namespace "$ns" >/dev/null 2>&1 || kubectl create namespace "$ns"
   say "Applying with kustomize"
   kubectl apply -k "$tmp"
   say "Waiting for the pod (the first image pull is about 1 GB)"
@@ -74,7 +81,7 @@ main() {
   done
 
   local port ips
-  port=$(kubectl -n "$ns" get svc firefox-rdp -o jsonpath='{.spec.ports[0].nodePort}')
+  port=$(kubectl -n "$ns" get svc rdp-firefox -o jsonpath='{.spec.ports[0].nodePort}')
   ips=$(kubectl get nodes -o jsonpath='{range .items[*]}{.status.addresses[?(@.type=="InternalIP")].address}{" "}{end}')
 
   echo
@@ -83,7 +90,8 @@ main() {
   for f in $ips; do echo "    $f:$port"; done
   echo "  On the xrdp login screen keep Session = Xorg and log in as bigred / bigred."
   echo "  More accounts or other passwords: see manifests/multi-user (kustomize) in the repo."
-  echo "  Uninstall: kubectl delete namespace $ns"
+  echo "  Uninstall: kubectl -n $ns delete deploy/firefox-rdp svc/rdp-firefox"
+  echo "             kubectl -n $ns delete secret -l app.kubernetes.io/part-of=rdp-firefox"
 }
 
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is required"; }

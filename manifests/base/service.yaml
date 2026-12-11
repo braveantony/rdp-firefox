@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: firefox-rdp
+  name: rdp-firefox
 spec:
   type: NodePort
   selector:

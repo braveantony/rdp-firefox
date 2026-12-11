@@ -33,8 +33,6 @@ spec:
         env:
         - name: MAX_SESSIONS        # 同時連線上限；每個 session 約 0.5 CPU、0.5–1 GiB
           value: "4"
-        - name: SSH_TARGET          # 2210 終端機的 myssh 目標
-          value: "tkadm.taroko"
         ports:
         - name: rdp
           containerPort: 3389
