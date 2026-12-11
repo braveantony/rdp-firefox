@@ -1,6 +1,6 @@
 """Workspace mode: the parts that need no X server.
 
-The toolbar shows up to three tools. Firefox runs here; VSCodium and JupyterLab
+The dock shows up to three tools. Firefox runs here; VSCodium and JupyterLab
 run in other containers of the pod and are started by asking their launcher
 over a unix socket. Those containers are optional: a tool whose container
 serves no socket gets no tab and no shortcut.
@@ -10,10 +10,9 @@ import re
 import socket
 from dataclasses import dataclass
 
-# The toolbar's colours: the same whichever tool is in front; the user picks
+# The dock's colours: the same whichever tool is in front; the user picks
 THEMES = ("light", "dark")
-STATE_TEXT = {"closed": "未開啟", "starting": "啟動中…", "failed": "啟動失敗，按一下重試",
-              "open": "已開啟", "active": "使用中"}
+STATES = ("closed", "starting", "failed", "open", "active")
 
 
 @dataclass(frozen=True)
@@ -50,9 +49,77 @@ def numbers(tools):
     return {t.id: n for n, t in enumerate(tools, 1)}
 
 
-def caption(state, number):
-    """The small line under a tool's name: its state and its shortcut."""
-    return f"{STATE_TEXT[state]}  ·  Ctrl+Alt+{number}"
+def tooltip(label, state, number):
+    """The bubble over a tool's icon: its name, then its shortcut, or what is
+    going on while it starts or after it failed to."""
+    rest = {"starting": "啟動中…", "failed": "啟動失敗，按一下重試"}.get(state, f"Ctrl+Alt+{number}")
+    return f"{label} · {rest}"
+
+
+@dataclass(frozen=True)
+class Geometry:
+    """Where things are in the dock's window: a rounded panel sized to its
+    icons, centred, with room above it for the bubble and a gap below.
+    The window is wider than the panel so a bubble at either end fits; only
+    the panel (and the bubble, while it shows) are part of the window's shape.
+    """
+    count: int              # tools with an icon
+    ICON = 52
+    CELL = 68               # one icon and the space around it
+    PAD = 10                # panel edge to the first and after the last item
+    PANEL = 74              # panel height
+    RADIUS = 18
+    DIVIDER = 17            # the line before the theme toggle, with its space
+    TOGGLE = 44
+    ABOVE = 40              # room for the bubble
+    BELOW = 6               # gap under the panel
+    SIDE = 90               # room each side for a bubble wider than its icon
+
+    @property
+    def panel_width(self):
+        return 2 * self.PAD + self.count * self.CELL + self.DIVIDER + self.TOGGLE
+
+    @property
+    def size(self):
+        return self.panel_width + 2 * self.SIDE, self.ABOVE + self.PANEL + self.BELOW
+
+    @property
+    def panel(self):
+        """x, y, width, height of the panel in the window."""
+        return self.SIDE, self.ABOVE, self.panel_width, self.PANEL
+
+    def centres(self):
+        """x of the middle of each tool's icon, then of the toggle."""
+        x0 = self.SIDE + self.PAD
+        tools = [x0 + i * self.CELL + self.CELL // 2 for i in range(self.count)]
+        return tools, x0 + self.count * self.CELL + self.DIVIDER + self.TOGGLE // 2
+
+    def divider(self):
+        return self.SIDE + self.PAD + self.count * self.CELL + self.DIVIDER // 2
+
+    def hit(self, x, y):
+        """What (x, y) in the window points at: a tool's index, "toggle" or None."""
+        px, py, pw, ph = self.panel
+        if not (px <= x < px + pw and py <= y < py + ph):
+            return None
+        tools, toggle = self.centres()
+        for i, cx in enumerate(tools):
+            if abs(x - cx) < self.CELL // 2:
+                return i
+        return "toggle" if abs(x - toggle) <= self.TOGGLE // 2 else None
+
+
+def rounded_rows(x, y, w, h, r):
+    """A rounded rectangle as rectangles (x, y, w, h), one per row near the
+    corners: the window's shape, which an X server without a compositor
+    needs to show what is behind the corners."""
+    rows = []
+    for dy in range(r):
+        inset = r - int(round((r * r - (r - dy - 0.5) ** 2) ** 0.5))
+        rows.append((x + inset, y + dy, w - 2 * inset, 1))
+        rows.append((x + inset, y + h - 1 - dy, w - 2 * inset, 1))
+    rows.append((x, y + r, w, h - 2 * r))
+    return rows
 
 
 def command(line, numbers):
@@ -132,6 +199,74 @@ def other_theme(theme):
     return "dark" if theme == "light" else "light"
 
 
-def strut(screen_width, height):
-    """_NET_WM_STRUT_PARTIAL value that keeps `height` px free at the bottom."""
-    return f"0, 0, 0, {height}, 0, 0, 0, 0, 0, 0, 0, {screen_width - 1}"
+class Dock:
+    """When the toolbar shows: hidden, like a dock that hides itself.
+
+    The pointer resting on the bottom edge brings it up over the tool in
+    front; it goes when a tool is picked or the pointer has been off it for
+    LINGER seconds. Nothing at the edge takes clicks: the pointer is sampled.
+    Time and pointer come in as arguments, so this needs no X server.
+    """
+    EDGE = 2        # px at the bottom of the screen that call the bar
+    DWELL = 0.15    # s on the edge before it comes, so a pass over it does not
+    LINGER = 1.0    # s it stays after the pointer leaves it
+    INTRO = 3.0     # s it shows after login, so a new user sees it once
+
+    def __init__(self):
+        self.screen_height = 0
+        self.area = (0, 0, 0)   # left, right, top of the panel on the screen
+        self.shown = False
+        self.held = False       # shown whatever the pointer does
+        self.hide_at = None     # when it goes, while the pointer is off it
+        self.edge_since = None
+        self.armed = True       # the edge calls it again only once the pointer left the edge
+
+    def place(self, screen_height, left, right, top):
+        """Where the panel is: the pointer on it (or below it) keeps it up."""
+        self.screen_height = screen_height
+        self.area = (left, right, top)
+
+    def peek(self, now, seconds):
+        """Show it for `seconds` (or longer, if it was going to stay longer)."""
+        self.shown = True
+        self.hide_at = max(self.hide_at or now, now + seconds)
+
+    def hold(self, held, now):
+        """Keep it up while `held`, e.g. while a tool starts; LINGER once released."""
+        if held:
+            self.shown = True
+        elif self.held:
+            self.peek(now, self.LINGER)
+        self.held = held
+
+    def picked(self):
+        """A tool was chosen: out of the way at once, unless held."""
+        if self.held:
+            return
+        self.shown = False
+        self.hide_at = None
+        self.armed = False
+
+    def pointer(self, x, y, now):
+        """Feed the pointer's position; returns whether the bar is shown."""
+        at_edge = y >= self.screen_height - self.EDGE
+        if not at_edge:
+            self.armed = True
+            self.edge_since = None
+        if not self.shown:
+            if at_edge and self.armed:
+                self.edge_since = now if self.edge_since is None else self.edge_since
+                if now - self.edge_since >= self.DWELL:
+                    self.shown, self.hide_at = True, None
+            return self.shown
+        if self.held:
+            return True
+        left, right, top = self.area
+        if left <= x < right and y >= top:   # on the panel
+            self.hide_at = None
+            return True
+        if self.hide_at is None:
+            self.hide_at = now + self.LINGER
+        elif now >= self.hide_at:
+            self.shown, self.hide_at = False, None
+        return self.shown

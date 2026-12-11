@@ -3,7 +3,7 @@
 # this image as the desktop, rdp-vscode and rdp-jupyter in attached mode.
 #   bash test/image/workspace.test.sh [image]
 # Other images: VSCODE_IMAGE, JUPYTER_IMAGE (default: the :dev builds).
-# Logins go through the xrdp login screen; cards and toolbar are clicked with
+# Logins go through the xrdp login screen; the dock are clicked with
 # the mouse of the RDP client. Screenshots go to test/e2e/out/.
 # shellcheck disable=SC1091,SC2015,SC2016  # pass() never fails; single-quoted conditions are eval'd later
 set -u
@@ -20,10 +20,16 @@ PORT=33395
 OUT=$PWD/test/e2e/out
 USERS=$OUT/workspace-users
 # The client's screen is 1280x800 (test/e2e/client/login.sh)
-W=1280; H=800; BAR=64
-# Toolbar: tabs of (W - 128) / 3 px from the left, the theme toggle at the right end
-BAR_Y=$((H - BAR / 2)); TAB=$(((W - 128) / 3))
-TAB1=$((TAB / 2)); TAB2=$((TAB + TAB / 2)); TAB3=$((2 * TAB + TAB / 2)); TOGGLE_X=$((W - 60))
+W=1280; H=800
+# The dock: a panel centred at the bottom, its icons and the theme toggle at
+# the positions core.Geometry gives for three tools. It hides itself; the
+# pointer resting on the bottom edge brings it up (reveal).
+# shellcheck disable=SC2046
+read -r TAB1 TAB2 TAB3 TOGGLE_X BAR_Y PANEL_Y DIVIDER_X < <(python3 -c '
+import sys; sys.path.insert(0, "images/rdp-firefox/rootfs/opt/desktop/workspace"); import core
+W, H = map(int, sys.argv[1:]); g = core.Geometry(3); w, h = g.size; x0, y0 = (W - w) // 2, H - h
+tools, toggle = g.centres(); _, py, _, ph = g.panel
+print(*[x0 + c for c in tools], x0 + toggle, y0 + py + ph // 2, y0 + py, x0 + g.divider())' $W $H)
 # busybox pgrep -x does not match Firefox by name; match its command line
 FIREFOX_RE='^/usr/lib/firefox/firefox '
 mkdir -p "$OUT"
@@ -62,12 +68,31 @@ shot() {   # shot <account> <client display> <name>
 key() {    # key <account> <client display> <keys>: typed on the RDP client
   podman exec "rdpf-ws-$1" sh -c "DISPLAY=$2 xdotool key $3"
 }
-# light or dark: the toolbar's background, read from the client's screen
-# (an empty strip between the last tab and the theme toggle)
+point() {  # point <account> <client display> <x> <y>: move the RDP client's pointer
+  # xfreerdp passes a move on with the next one, so nudge it a pixel
+  podman exec "rdpf-ws-$1" sh -c "DISPLAY=$2 xdotool mousemove $3 $4 sleep 0.1 mousemove $(($3 + 1)) $4"
+}
+# Wait (up to 3 s) for the desktop's dock to be up or gone, as the window manager sees it
+# (wait_for evals its condition with its own $1, hence the globals)
+bar_up() { BAR_USER=$1 BAR_DISPLAY=$2; wait_for 3 'has_window "$BAR_USER" "$BAR_DISPLAY" workspace-bar'; }
+bar_gone() { BAR_USER=$1 BAR_DISPLAY=$2; wait_for 3 '! has_window "$BAR_USER" "$BAR_DISPLAY" workspace-bar'; }
+reveal() { # reveal <account> <client display> <desktop display>: pointer to the bottom edge
+  # (from above it: after a pick the edge calls the dock again only once the pointer left it)
+  point "$1" "$2" $((W / 2)) $((H / 2)); point "$1" "$2" $((W / 2)) $((H - 1)); bar_up "$1" "$3"
+}
+tab() {    # tab <account> <client display> <desktop display> <x>: bring the bar up, click there
+  reveal "$1" "$2" "$3"; click "$1" "$2" "$4" $BAR_Y
+}
+full_height() {  # every tool window covers the whole screen (Firefox rounds to a pixel less)
+  windows "$1" "$2" | awk -F'\t' -v w=$W -v h=$H '$1 ~ /^(firefox|vscode|jupyter)$/ {n++; split($3, s, "x"); if (s[1] != w || s[2] < h - 1) bad = 1} END {exit bad || !n}'
+}
+level() {  # level <account> <client display> <x> <y>: grey level 0-255 of a pixel on the client's screen
+  podman exec "rdpf-ws-$1" sh -c "DISPLAY=$2 xwd -root -silent | magick xwd:- -crop 1x1+$3+$4 -colorspace gray -format '%[fx:int(255*u)]' info:"
+}
+# light or dark: the dock's panel, beside the divider
 bar_look() {
-  local level
-  level=$(podman exec "rdpf-ws-$1" sh -c "DISPLAY=$2 xwd -root -silent | magick xwd:- -crop 1x1+$((W - 124))+$((H - 4)) -colorspace gray -format '%[fx:int(255*u)]' info:")
-  [ "${level:-0}" -gt 128 ] && echo light || echo dark
+  local l; l=$(level "$1" "$2" $((DIVIDER_X + 6)) $((PANEL_Y + 12)))
+  [ "${l:-0}" -gt 128 ] && echo light || echo dark
 }
 display_of() { dx "ls -ld /tmp/.X11-unix/X* 2>/dev/null | awk -v u=$1 '\$3 == u {print \$NF}' | sed 's|.*/X|:|' | head -1"; }
 # The desktop's own view of its windows: "name<TAB>active|-<TAB>WxH<TAB>class"
@@ -124,14 +149,24 @@ A=$(display_of alice)
 wait_for 30 '[ -n "$(ui_pid alice)" ]' && pass "the workspace desktop runs as alice on $A" || { bad "workspace.py not running: $(dx 'ps -o user,args | grep -v grep | grep -E "workspace|openbox"')"; finish; }
 wait_for 60 'has_window alice "$A" firefox' && pass "Firefox opens by itself after login" || bad "no Firefox window: $(windows alice "$A" | tr '\n' ' ')"
 wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "and it is in front" || bad "active: $(active alice "$A")"
-has_window alice "$A" workspace-bar && pass "the toolbar is there from the start" || bad "no toolbar: $(windows alice "$A" | tr '\n' ' ')"
+has_window alice "$A" workspace-bar && pass "the dock shows itself after login" || bad "no dock after login: $(windows alice "$A" | tr '\n' ' ')"
+point alice :81 $((W / 2)) $((H / 2))
+shot alice :81 1-firefox
+wait_for 8 '! has_window alice "$A" workspace-bar' && pass "and hides itself a few seconds later" || bad "dock still up after login: $(windows alice "$A" | tr '\n' ' ')"
+full_height alice "$A" && pass "Firefox then has the whole screen (${W}x${H})" || bad "sizes: $(windows alice "$A" | tr '\n' ' ')"
+shot alice :81 1b-bar-hidden
+reveal alice :81 "$A" && pass "the pointer on the bottom edge brings it up" || bad "no dock with the pointer on the bottom edge"
 # One blank tab; the web terminals are bookmarks on the toolbar, opened only when clicked
 sessions() { dx 'ps -o args' | grep -cE '^(/bin/bash /opt/desktop/term[.]sh |(/bin/)?login( |$))'; }
-sleep 5; [ "$(sessions)" = 0 ] && pass "Firefox opens no terminal by itself" || bad "terminal sessions after Firefox started: $(sessions)"
-shot alice :81 1-firefox
-[ "$(bar_look alice :81)" = light ] && pass "the toolbar is light by default" || bad "toolbar over Firefox is $(bar_look alice :81)"
+shot alice :81 1c-bar-revealed
+full_height alice "$A" && pass "over Firefox, which keeps its size" || bad "sizes with the bar up: $(windows alice "$A" | tr '\n' ' ')"
+[ "$(bar_look alice :81)" = light ] && pass "the dock is light by default" || bad "dock over Firefox is $(bar_look alice :81)"
 dx "su alice -s /bin/sh -c 'readlink /proc/\$(pgrep -u alice -x openbox | head -1)/cwd'" | grep -qx /home/alice && pass "the session uses the account's real home" || bad "session home is not /home/alice"
 dx '[ "$(stat -c %a /home/alice)" = 700 ]' && dx "! su bob -s /bin/sh -c 'ls /home/alice' >/dev/null 2>&1" && pass "other accounts cannot read alice's home" || bad "/home/alice mode $(dx 'stat -c %a /home/alice')"
+point alice :81 $((W / 2)) $((H / 2))
+sleep 0.5; has_window alice "$A" workspace-bar && pass "it stays a moment after the pointer leaves it" || bad "dock gone at once"
+bar_gone alice "$A" && pass "and goes about a second later" || bad "dock still up after the pointer left"
+sleep 3; [ "$(sessions)" = 0 ] && pass "Firefox opens no terminal by itself" || bad "terminal sessions after Firefox started: $(sessions)"
 f1=$(dx "pgrep -o -u alice -f '$FIREFOX_RE'")
 
 say open-vscode
@@ -139,10 +174,18 @@ key alice :81 ctrl+alt+2
 wait_for 60 '[ -n "$(codium_pids alice)" ]' && pass "Ctrl+Alt+2 starts VSCodium in the vscode container, as alice" || bad "no codium for alice: $(podman logs "$POD-vscode" 2>&1 | tail -3)"
 wait_for 60 'has_window alice "$A" vscode' && pass "its window is on alice's desktop" || bad "no VSCodium window: $(windows alice "$A" | tr '\n' ' ')"
 wait_for 10 '[ "$(active alice "$A")" = vscode ]' && pass "VSCodium is the active window" || bad "active: $(active alice "$A")"
-windows alice "$A" | awk -F'\t' -v want="${W}x$((H - BAR))" '$1 == "vscode" && $3 == want {ok = 1} END {exit !ok}' \
-  && pass "the window leaves the toolbar's $BAR px free (${W}x$((H - BAR)))" || bad "VSCodium size: $(windows alice "$A" | grep vscode)"
+wait_for 5 'full_height alice "$A"' && pass "its window has the whole screen (${W}x${H})" || bad "VSCodium size: $(windows alice "$A" | grep vscode)"
+bar_gone alice "$A" && pass "the dock goes once VSCodium is up" || bad "dock still up over VSCodium"
 sleep 3; shot alice :81 2-vscode
-[ "$(bar_look alice :81)" = light ] && pass "and stays light over the dark VSCodium" || bad "toolbar over VSCodium is $(bar_look alice :81)"
+reveal alice :81 "$A"; shot alice :81 2b-vscode-bar
+[ "$(bar_look alice :81)" = light ] && pass "and stays light over the dark VSCodium" || bad "dock over VSCodium is $(bar_look alice :81)"
+# Dots under the open tools (Firefox, VSCodium), none under JupyterLab
+DOT_Y=$((PANEL_Y + 74 - 8))
+[ "$(level alice :81 $TAB1 $DOT_Y)" -lt 100 ] && [ "$(level alice :81 $TAB2 $DOT_Y)" -lt 100 ] && [ "$(level alice :81 $TAB3 $DOT_Y)" -gt 180 ] \
+  && pass "a dot under each open tool, none under JupyterLab" || bad "dot levels: $(level alice :81 $TAB1 $DOT_Y) $(level alice :81 $TAB2 $DOT_Y) $(level alice :81 $TAB3 $DOT_Y)"
+point alice :81 $TAB2 $BAR_Y; sleep 1
+[ "$(level alice :81 $TAB2 $((PANEL_Y - 20)))" -gt 180 ] && pass "the pointer on an icon shows a bubble with its name above it" || bad "no bubble over VSCodium's icon"
+shot alice :81 2c-vscode-hover
 
 say switch
 c1=$(codium_pids alice)
@@ -150,25 +193,28 @@ key alice :81 ctrl+alt+1
 wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "Ctrl+Alt+1 moves the focus to Firefox" || bad "active after Ctrl+Alt+1: $(active alice "$A")"
 key alice :81 ctrl+alt+2
 wait_for 10 '[ "$(active alice "$A")" = vscode ]' && pass "Ctrl+Alt+2 moves it back to VSCodium" || bad "active after Ctrl+Alt+2: $(active alice "$A")"
-click alice :81 $TAB1 $BAR_Y
+tab alice :81 "$A" $TAB1
 wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "the Firefox tab switches to Firefox" || bad "active after the Firefox tab: $(active alice "$A")"
-click alice :81 $TAB2 $BAR_Y
+bar_gone alice "$A" && pass "and the dock goes as soon as a tool is picked" || bad "dock still up after a pick"
+tab alice :81 "$A" $TAB2
 wait_for 10 '[ "$(active alice "$A")" = vscode ]' && pass "the VSCodium tab switches back to it" || bad "active after the VSCodium tab: $(active alice "$A")"
+full_height alice "$A" && pass "both windows still have the whole screen after switching" || bad "sizes after switching: $(windows alice "$A" | tr '\n' ' ')"
 sleep 3; [ -n "$c1" ] && [ "$(codium_pids alice)" = "$c1" ] && pass "without starting a second VSCodium" || bad "codium before [$c1] after [$(codium_pids alice)]"
 key alice :81 ctrl+alt+3
 sleep 0.5; shot alice :81 3-jupyter-starting
 wait_for 90 '[ -n "$(jx "pgrep -u alice -f \"^/opt/JupyterLab/jupyterlab-desktop\" || true")" ]' && pass "Ctrl+Alt+3 starts JupyterLab in the jupyter container" || bad "no JupyterLab for alice: $(podman logs "$POD-jupyter" 2>&1 | tail -3)"
 wait_for 90 'has_window alice "$A" jupyter' && pass "its window is on alice's desktop" || bad "no JupyterLab window: $(windows alice "$A" | tr '\n' ' ')"
-wait_for 10 '[ "$(active alice "$A")" = jupyter ]' && sleep 2 && [ "$(bar_look alice :81)" = light ] && pass "the toolbar is still light over JupyterLab" || bad "toolbar over JupyterLab is $(bar_look alice :81), active $(active alice "$A")"
+wait_for 10 '[ "$(active alice "$A")" = jupyter ]' && sleep 2 && reveal alice :81 "$A" && [ "$(bar_look alice :81)" = light ] && pass "the dock is still light over JupyterLab" || bad "dock over JupyterLab is $(bar_look alice :81), active $(active alice "$A")"
 click alice :81 $TAB1 $BAR_Y
 wait_for 10 '[ "$(active alice "$A")" = firefox ]' && pass "the Firefox tab switches back to Firefox" || bad "active: $(active alice "$A")"
+full_height alice "$A" && pass "all three windows have the whole screen" || bad "sizes: $(windows alice "$A" | tr '\n' ' ')"
 sleep 2; shot alice :81 4-all-open
 [ "$(dx "pgrep -o -u alice -f '$FIREFOX_RE'")" = "$f1" ] && pass "still the Firefox that opened at login" || bad "Firefox was restarted"
 
 say chinese-input
 # fcitx5 + chewing: Ctrl+Space switches to 注音, "su3cl3" is ㄋㄧˇㄏㄠˇ (你好).
 # The result is checked by eye on the screenshot.
-click alice :81 $TAB1 $BAR_Y; sleep 2
+tab alice :81 "$A" $TAB1; sleep 2
 podman exec rdpf-ws-alice sh -c 'DISPLAY=:81 xdotool key ctrl+l; sleep 1; DISPLAY=:81 xdotool key ctrl+space; sleep 1; for k in s u 3 c l 3; do DISPLAY=:81 xdotool key $k; sleep 0.3; done; sleep 1; DISPLAY=:81 xdotool key Return; sleep 1'
 shot alice :81 4b-chinese-input
 podman exec rdpf-ws-alice sh -c 'DISPLAY=:81 xdotool key ctrl+space; DISPLAY=:81 xdotool key Escape'
@@ -177,17 +223,17 @@ pass "screenshot saved: workspace-4b-chinese-input.png (check 你好 in the addr
 say theme
 theme() { dx "cat /home/alice/.config/rdp-workspace/theme 2>/dev/null"; }
 dx '[ ! -e /home/alice/.config/rdp-workspace/theme ]' && pass "light until the user chooses" || bad "theme file exists before a toggle"
-click alice :81 $TOGGLE_X $BAR_Y
+reveal alice :81 "$A"; click alice :81 $TOGGLE_X $BAR_Y
 wait_for 10 '[ "$(theme)" = dark ]' && pass "the toggle switches to dark and remembers it" || bad "theme after one click: $(theme)"
-sleep 1; [ "$(bar_look alice :81)" = dark ] && pass "the toolbar is dark over Firefox" || bad "toolbar after the toggle is $(bar_look alice :81)"
+sleep 1; [ "$(bar_look alice :81)" = dark ] && pass "the dock is dark over Firefox" || bad "dock after the toggle is $(bar_look alice :81)"
 shot alice :81 5-dark
 key alice :81 ctrl+alt+2
-wait_for 10 '[ "$(active alice "$A")" = vscode ]' && sleep 1 && [ "$(bar_look alice :81)" = dark ] && pass "and over VSCodium: switching tools leaves it alone" || bad "toolbar over VSCodium after the toggle is $(bar_look alice :81)"
+wait_for 10 '[ "$(active alice "$A")" = vscode ]' && sleep 1 && reveal alice :81 "$A" && [ "$(bar_look alice :81)" = dark ] && pass "and over VSCodium: switching tools leaves it alone" || bad "dock over VSCodium after the toggle is $(bar_look alice :81)"
 key alice :81 ctrl+alt+1
 wait_for 10 '[ "$(active alice "$A")" = firefox ]' || bad "Ctrl+Alt+1 did not bring Firefox back"
-click alice :81 $TOGGLE_X $BAR_Y
+reveal alice :81 "$A"; click alice :81 $TOGGLE_X $BAR_Y
 wait_for 10 '[ "$(theme)" = light ]' && pass "and back to light" || bad "theme after two clicks: $(theme)"
-sleep 1; [ "$(bar_look alice :81)" = light ] && pass "light again" || bad "toolbar is $(bar_look alice :81)"
+sleep 1; [ "$(bar_look alice :81)" = light ] && pass "light again" || bad "dock is $(bar_look alice :81)"
 
 say two-accounts
 login bob :82

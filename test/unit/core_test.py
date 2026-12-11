@@ -157,14 +157,46 @@ class ShortcutTest(unittest.TestCase):
         self.assertIsNone(core.command("", numbers))
 
 
-class CaptionTest(unittest.TestCase):
-    def test_every_state_says_what_it_is_and_how_to_get_there(self):
-        self.assertEqual(core.caption("closed", 3), "未開啟  ·  Ctrl+Alt+3")
-        self.assertEqual(core.caption("active", 1), "使用中  ·  Ctrl+Alt+1")
-        self.assertEqual(core.caption("failed", 2), "啟動失敗，按一下重試  ·  Ctrl+Alt+2")
+class TooltipTest(unittest.TestCase):
+    def test_name_and_shortcut(self):
+        self.assertEqual(core.tooltip("VSCodium", "closed", 2), "VSCodium · Ctrl+Alt+2")
+        self.assertEqual(core.tooltip("Firefox", "active", 1), "Firefox · Ctrl+Alt+1")
 
-    def test_every_state_has_a_text(self):
-        self.assertEqual(set(core.STATE_TEXT), {"closed", "starting", "failed", "open", "active"})
+    def test_starting_and_failed_say_so(self):
+        self.assertEqual(core.tooltip("JupyterLab", "starting", 3), "JupyterLab · 啟動中…")
+        self.assertEqual(core.tooltip("JupyterLab", "failed", 3), "JupyterLab · 啟動失敗，按一下重試")
+
+
+class GeometryTest(unittest.TestCase):
+    def test_the_panel_fits_its_icons_not_the_screen(self):
+        three, one = core.Geometry(3), core.Geometry(1)
+        self.assertEqual(three.panel_width - one.panel_width, 2 * core.Geometry.CELL)
+        self.assertLess(three.panel_width, 400)
+
+    def test_the_panel_sits_in_the_middle_of_its_window_above_a_gap(self):
+        g = core.Geometry(3)
+        x, y, w, h = g.panel
+        width, height = g.size
+        self.assertEqual(x, width - x - w)
+        self.assertEqual(height - (y + h), core.Geometry.BELOW)
+
+    def test_hit(self):
+        g = core.Geometry(3)
+        tools, toggle = g.centres()
+        y = g.panel[1] + 30
+        self.assertEqual([g.hit(cx, y) for cx in tools], [0, 1, 2])
+        self.assertEqual(g.hit(toggle, y), "toggle")
+        self.assertIsNone(g.hit(g.divider(), y))
+        self.assertIsNone(g.hit(tools[0], 5))        # above the panel
+        self.assertIsNone(g.hit(2, y))                # beside it
+
+    def test_rounded_rows_cut_the_corners(self):
+        rows = core.rounded_rows(0, 0, 100, 40, 10)
+        top = min(rows, key=lambda r: r[1])
+        self.assertGreater(top[0], 0)
+        self.assertEqual(max(r[2] for r in rows), 100)
+        self.assertEqual(sum(r[3] for r in rows), 40)                 # every row once
+        self.assertLess(sum(r[2] * r[3] for r in rows), 100 * 40)
 
 
 class ThemeTest(unittest.TestCase):
@@ -195,10 +227,102 @@ class ThemeTest(unittest.TestCase):
         self.assertEqual(core.other_theme("dark"), "light")
 
 
-class StrutTest(unittest.TestCase):
-    def test_reserves_the_bottom_edge_across_the_screen(self):
-        # left right top bottom, then start/end pairs for each edge
-        self.assertEqual(core.strut(1280, 64), "0, 0, 0, 64, 0, 0, 0, 0, 0, 0, 0, 1279")
+class DockTest(unittest.TestCase):
+    H = 800          # screen height
+    MIDDLE = 400     # pointer somewhere in the tool
+    ON_BAR = 770     # pointer on the bar, above the edge
+    EDGE = 799       # pointer on the bottom edge
+
+    X = 640          # under the panel
+    BESIDE = 50      # left of the panel
+
+    def setUp(self):
+        self.dock = core.Dock()
+        self.dock.place(self.H, 470, 810, 730)
+
+    def at(self, y, t, x=X):
+        return self.dock.pointer(x, y, t)
+
+    def rest_on_edge(self, t):
+        self.at(self.EDGE, t)
+        return self.at(self.EDGE, t + core.Dock.DWELL)
+
+    def test_hidden_at_first(self):
+        self.assertFalse(self.at(self.MIDDLE, 0))
+
+    def test_resting_on_the_bottom_edge_shows_it(self):
+        self.assertTrue(self.rest_on_edge(0))
+
+    def test_passing_over_the_edge_does_not(self):
+        self.assertFalse(self.at(self.EDGE, 0))
+        self.assertFalse(self.at(self.MIDDLE, 0.05))
+        self.assertFalse(self.at(self.EDGE, 0.1))
+
+    def test_the_bar_itself_is_no_trigger_while_hidden(self):
+        self.assertFalse(self.at(self.ON_BAR, 0))
+        self.assertFalse(self.at(self.ON_BAR, 5))
+
+    def test_stays_while_the_pointer_is_on_it(self):
+        self.rest_on_edge(0)
+        self.assertTrue(self.at(self.ON_BAR, 1))
+        self.assertTrue(self.at(self.ON_BAR, 60))
+
+    def test_goes_a_second_after_the_pointer_leaves(self):
+        self.rest_on_edge(0)
+        self.at(self.ON_BAR, 1)
+        self.assertTrue(self.at(self.MIDDLE, 2))
+        self.assertTrue(self.at(self.MIDDLE, 2 + core.Dock.LINGER - 0.1))
+        self.assertFalse(self.at(self.MIDDLE, 2 + core.Dock.LINGER))
+
+    def test_beside_the_panel_counts_as_off_it(self):
+        self.rest_on_edge(0)
+        self.at(self.ON_BAR, 1, x=self.BESIDE)
+        self.assertFalse(self.at(self.ON_BAR, 1 + core.Dock.LINGER + 0.1, x=self.BESIDE))
+
+    def test_the_whole_bottom_edge_calls_it(self):
+        self.at(self.EDGE, 0, x=self.BESIDE)
+        self.assertTrue(self.at(self.EDGE, core.Dock.DWELL, x=self.BESIDE))
+
+    def test_coming_back_in_time_keeps_it(self):
+        self.rest_on_edge(0)
+        self.at(self.MIDDLE, 1)
+        self.at(self.ON_BAR, 1.5)
+        self.assertTrue(self.at(self.MIDDLE, 3))
+
+    def test_picking_a_tool_hides_it_at_once(self):
+        self.rest_on_edge(0)
+        self.at(self.ON_BAR, 1)
+        self.dock.picked()
+        self.assertFalse(self.at(self.ON_BAR, 1.1))
+
+    def test_after_a_pick_on_the_edge_the_pointer_must_leave_the_edge_first(self):
+        self.rest_on_edge(0)
+        self.dock.picked()
+        self.assertFalse(self.at(self.EDGE, 5))
+        self.at(self.ON_BAR, 6)
+        self.assertTrue(self.rest_on_edge(7))
+
+    def test_shows_itself_for_a_few_seconds_after_login(self):
+        self.dock.peek(0, core.Dock.INTRO)
+        self.assertTrue(self.at(self.MIDDLE, 0.1))
+        self.assertTrue(self.at(self.MIDDLE, core.Dock.INTRO - 0.1))
+        self.assertFalse(self.at(self.MIDDLE, core.Dock.INTRO))
+
+    def test_held_while_a_tool_starts_then_lingers(self):
+        self.dock.hold(True, 0)
+        self.dock.picked()
+        self.assertTrue(self.at(self.MIDDLE, 30))
+        self.dock.hold(False, 30)
+        self.assertTrue(self.at(self.MIDDLE, 30.5))
+        self.assertFalse(self.at(self.MIDDLE, 30 + core.Dock.LINGER))
+
+    def test_the_trigger_zone_is_a_few_pixels(self):
+        self.assertLessEqual(core.Dock.EDGE, 3)
+        self.assertFalse(self.rest_on_edge_at(self.H - core.Dock.EDGE - 1))
+
+    def rest_on_edge_at(self, y):
+        self.at(y, 0)
+        return self.at(y, 1)
 
 
 if __name__ == "__main__":
