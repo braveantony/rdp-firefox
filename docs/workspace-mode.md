@@ -89,10 +89,12 @@ Firefox 開啟後只有一個空白分頁，書籤列有四個書籤，對應四
 
 ```bash
 kubectl create namespace taroko   # 已經有就跳過
-kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=main"
+kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=v3.9-share"
 ```
 
-預設密碼是公開的。要用自己的帳號密碼時，把 repo 抓下來改：
+這會部署三個工具。只要其中幾個，或要用自己的帳號密碼時，見下一節[選擇要部署的工具](#選擇要部署的工具)：寫一個小的 `kustomization.yaml` 就好，不用 clone。
+
+也可以把 repo 抓下來改：
 
 ```bash
 git clone https://github.com/braveantony/rdp-firefox.git
@@ -107,7 +109,58 @@ kubectl apply -k manifests/workspace
 
 ### 選擇要部署的工具
 
-Firefox 一定會部署。VSCodium 和 JupyterLab 各是一個 container，列在 `manifests/workspace/kustomization.yaml` 的 `components`：
+Firefox 一定會部署。VSCodium 和 JupyterLab 各是一個 container，以 kustomize 的 component（可以加進部署裡的一組修改）提供：
+
+| 路徑 | 內容 |
+| --- | --- |
+| `manifests/workspace/firefox` | 只有 Firefox：`desktop` container、Service `rdp-firefox`、預設帳號 `k8suser` |
+| `manifests/workspace/apps/vscode` | 加上 VSCodium 的 container |
+| `manifests/workspace/apps/jupyter` | 加上 JupyterLab 的 container |
+| `manifests/workspace` | 上面三個全部，就是一行指令部署的內容 |
+
+沒列進去的工具，container 不會部署，Kubernetes 也不會下載它的映像檔，首頁和 Dock 裡也不會有它。
+
+#### 不用 clone：自己寫一個 kustomization.yaml
+
+建一個目錄，放兩個檔案。下面的例子只要 Firefox 和 VSCodium，帳號用自己的：
+
+```yaml
+# my-workspace/kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: taroko
+resources:
+- https://github.com/braveantony/rdp-firefox//manifests/workspace/firefox?ref=v3.9-share
+components:
+- https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/vscode?ref=v3.9-share
+# - https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/jupyter?ref=v3.9-share
+secretGenerator:              # 自己的帳號，取代預設的 k8suser
+- name: workspace-users
+  behavior: replace
+  files:
+  - users=users.txt
+```
+
+```text
+# my-workspace/users.txt：一行一個「帳號:密碼」
+alice:換成你的密碼
+bob:換成你的密碼
+```
+
+```bash
+kubectl apply -k my-workspace
+```
+
+- `components` 列幾個就部署幾個工具。只要 Firefox 時，整個 `components` 拿掉。
+- 要用預設的 `k8suser`／`k8suser` 時，`secretGenerator` 那幾行和 `users.txt` 都可以拿掉。
+- `namespace` 決定部署到哪個 namespace。不寫也是 `taroko`；要部署到別的 namespace 時改這一行，那個 namespace 要先存在。
+- `?ref=` 指定版本，`resources` 和 `components` 的版本要一樣，例如都是 `v3.9-share`。各版本的工具映像檔版本寫在 component 裡，跟著 `ref` 一起換。
+- `kubectl apply -k` 會用 git 下載這些網址，執行的電腦要裝 git，也要連得到 GitHub。用 kubectl v1.37（內建 Kustomize v5.8）實測可以；`ref` 要寫 tag 或 branch 名稱，寫 commit 的短雜湊會失敗。
+- 移除：`kubectl delete -k my-workspace`。
+
+#### clone 下來改
+
+`manifests/workspace/kustomization.yaml` 的 `components` 列著兩個工具：
 
 ```yaml
 components:
@@ -115,7 +168,7 @@ components:
 - apps/jupyter      # JupyterLab
 ```
 
-刪掉或註解掉一行，那個 container 就不會部署，Kubernetes 也不會下載它的映像檔，Dock 裡也不會有它的圖示。例如只要 Firefox 和 VSCodium：
+刪掉或註解掉一行，那個工具就不會部署。例如只要 Firefox 和 VSCodium：
 
 ```yaml
 components:
@@ -135,7 +188,7 @@ components:
 - **掛載同一個 `/home`**（預設是 `emptyDir`，跟著 Pod 存在的暫時空間）。
 - **掛載同一個 `/run/rdp-workspace`**。
 
-`manifests/workspace/kustomization.yaml` 的 `images` 記錄一起測試過的三個版本。
+一起測試過的三個映像檔版本：Firefox 的寫在 `manifests/workspace/firefox/kustomization.yaml` 的 `images`，VSCodium 和 JupyterLab 的寫在各自 component 的 `container.yaml`。
 
 ## 資源與人數
 

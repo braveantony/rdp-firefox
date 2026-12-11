@@ -45,10 +45,10 @@ kubectl create namespace taroko
 一行指令部署：
 
 ```bash
-kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=main"
+kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=v3.9-share"
 ```
 
-這會在 `taroko` 建立存放帳號密碼的 Secret、NodePort Service `rdp-firefox`，和一個有三個 container 的 Deployment（負責建立 Pod 並讓它持續執行）。只要 VSCodium 或 JupyterLab 其中一個時，見 [docs/workspace-mode.md 的「選擇要部署的工具」](docs/workspace-mode.md#選擇要部署的工具)。
+這會在 `taroko` 建立存放帳號密碼的 Secret、NodePort Service `rdp-firefox`，和一個有三個 container 的 Deployment（負責建立 Pod 並讓它持續執行）。只要其中幾個工具時，不用 clone，寫一個小的 `kustomization.yaml` 列出要的工具就好，見 [docs/workspace-mode.md 的「選擇要部署的工具」](docs/workspace-mode.md#選擇要部署的工具)。
 
 等 Pod 變成 `3/3 Running` 就可以連線。第一次要下載三個映像檔，需要幾分鐘；看到 `3/3 Running` 後按 `Ctrl+C` 離開：
 
