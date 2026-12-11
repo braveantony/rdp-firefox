@@ -20,6 +20,8 @@
 #   RDP_FIREFOX_REF    branch or tag of github.com/braveantony/rdp-firefox to deploy (default: v3.9-share)
 #   RDP_FIREFOX_IMAGE  rdp-firefox image to run instead of the one in the manifests
 #   RDP_FIREFOX_RAW    where to fetch the manifests from (default: raw.githubusercontent.com)
+#   RDP_FIREFOX_NAMESPACE  namespace to deploy to (default: taroko)
+#   RDP_FIREFOX_NODEPORT   NodePort of the Service instead of 30389, e.g. for a second copy
 #
 # Uninstall (taroko is shared with other workloads; do not delete the namespace):
 #   kubectl -n taroko delete deploy/rdp-firefox svc/rdp-firefox
@@ -55,7 +57,11 @@ main() {
 
   local ref=${RDP_FIREFOX_REF:-v3.9-share}
   local raw=${RDP_FIREFOX_RAW:-https://raw.githubusercontent.com/braveantony/rdp-firefox/$ref}
-  local ns=taroko secret
+  local ns=${RDP_FIREFOX_NAMESPACE:-taroko} nodeport=${RDP_FIREFOX_NODEPORT:-} secret
+  case "$nodeport" in
+    ""|[0-9]|[0-9][0-9]|[0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]|[0-9][0-9][0-9][0-9][0-9]) ;;
+    *) die "RDP_FIREFOX_NODEPORT must be a port number, not '$nodeport'" ;;
+  esac
 
   need kubectl
   need curl
@@ -108,6 +114,12 @@ main() {
       echo "- name: ghcr.io/braveantony/rdp-firefox"
       echo "  newName: $name"
       [ -z "$tag" ] || echo "  newTag: $tag"
+    fi
+    if [ -n "$nodeport" ]; then
+      echo "patches:"
+      echo "- target: {kind: Service, name: rdp-firefox}"
+      echo "  patch: |-"
+      echo "    - {op: replace, path: /spec/ports/0/nodePort, value: $nodeport}"
     fi
   } > "$tmp/kustomization.yaml"
 

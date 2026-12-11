@@ -388,5 +388,29 @@ class StrutTest(unittest.TestCase):
         self.assertEqual(core.strut(1280, 80), "0, 0, 0, 80, 0, 0, 0, 0, 0, 0, 0, 1279")
 
 
+class GiveBackTest(unittest.TestCase):
+    """Firefox right after its card, then Ctrl+Alt+3: Firefox takes the focus
+    when its window maps and again once it has loaded. JupyterLab is the newer
+    request, so it comes back to the front."""
+
+    def test_a_tool_that_just_started_gives_the_focus_back(self):
+        self.assertEqual(core.give_back("jupyter", "firefox", {"firefox": 13.0}, 10.0), "jupyter")
+
+    def test_not_after_it_has_settled(self):
+        self.assertIsNone(core.give_back("jupyter", "firefox", {"firefox": 13.0}, 13.5))
+
+    def test_not_when_it_is_what_the_user_asked_for(self):
+        self.assertIsNone(core.give_back("firefox", "firefox", {"firefox": 13.0}, 10.0))
+
+    def test_not_for_a_tool_that_was_already_open(self):
+        self.assertIsNone(core.give_back("jupyter", "vscode", {"firefox": 13.0}, 10.0))
+
+    def test_not_before_the_user_asked_for_anything(self):
+        self.assertIsNone(core.give_back(None, "firefox", {"firefox": 13.0}, 10.0))
+
+    def test_not_when_the_home_page_is_in_front(self):
+        self.assertIsNone(core.give_back("jupyter", None, {"firefox": 13.0}, 10.0))
+
+
 if __name__ == "__main__":
     unittest.main()
