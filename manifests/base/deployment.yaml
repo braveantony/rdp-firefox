@@ -1,18 +1,18 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: firefox-rdp
+  name: rdp-firefox
 spec:
   replicas: 1
   strategy:
     type: Recreate          # all RDP sessions live inside this one pod
   selector:
     matchLabels:
-      app: firefox-rdp
+      app: rdp-firefox
   template:
     metadata:
       labels:
-        app: firefox-rdp
+        app: rdp-firefox
     spec:
       affinity:
         nodeAffinity:         # 優先排到 worker；單節點叢集也能排到 control-plane

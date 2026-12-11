@@ -1,18 +1,18 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: workspace
+  name: rdp-firefox
 spec:
   replicas: 1
   strategy:
     type: Recreate          # every desktop lives in this one pod
   selector:
     matchLabels:
-      app: workspace
+      app: rdp-firefox
   template:
     metadata:
       labels:
-        app: workspace
+        app: rdp-firefox
       annotations:            # kubectl exec/logs go to the desktop; the apps' containers come first
         kubectl.kubernetes.io/default-container: desktop
     spec:

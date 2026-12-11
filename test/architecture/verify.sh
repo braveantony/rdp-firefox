@@ -140,9 +140,9 @@ tab_homes() {
 }
 
 say "Deployment: context $(kubectl config current-context), namespace $ns"
-pod=$(k get pod -l app=firefox-rdp --field-selector=status.phase=Running \
+pod=$(k get pod -l app=rdp-firefox --field-selector=status.phase=Running \
   -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
-[ -n "$pod" ] || { bad "a running firefox-rdp Pod in $ns"; exit 1; }
+[ -n "$pod" ] || { bad "a running rdp-firefox Pod in $ns"; exit 1; }
 echo "Pod: $pod"
 node_ips=$(kubectl get nodes -o jsonpath='{.items[*].status.addresses[?(@.type=="InternalIP")].address}')
 ps_all=$(pstree)
@@ -255,7 +255,7 @@ done
 
 say "architecture.md: 安全邊界"
 eq "no other Service in $ns selects the Pod" \
-  "$(k get svc -o jsonpath='{range .items[?(@.spec.selector.app=="firefox-rdp")]}{.metadata.name} {.spec.type} {.spec.ports[*].nodePort};{end}')" \
+  "$(k get svc -o jsonpath='{range .items[?(@.spec.selector.app=="rdp-firefox")]}{.metadata.name} {.spec.type} {.spec.ports[*].nodePort};{end}')" \
   "rdp-firefox NodePort 30389;"
 eq "no hostNetwork or hostPort" \
   "$(podjp '{.spec.hostNetwork}{.spec.containers[*].ports[*].hostPort}' | sed 's/^false//')" ""

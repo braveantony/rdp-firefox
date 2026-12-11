@@ -43,7 +43,7 @@ cd rdp-firefox
 vi manifests/multi-user/users.txt   # 用你熟悉的文字編輯器修改帳號清單，這裡以 vi 為例
 kubectl create namespace taroko     # 已經有就跳過
 kubectl apply -k manifests/multi-user
-kubectl -n taroko rollout status deploy/firefox-rdp   # 等待 Pod 啟動完成（第一次要下載約 1 GB）
+kubectl -n taroko rollout status deploy/rdp-firefox   # 等待 Pod 啟動完成（第一次要下載約 1 GB）
 ```
 
 `users.txt` 一行一個 `帳號:密碼`，`#` 開頭為註解：
@@ -53,7 +53,7 @@ alice:Alice-pw
 bob:Bob-pw
 ```
 
-- 帳號規則：小寫英文字母或 `_` 開頭，可用小寫英數字、`_`、`-`，最長 32 字元，不可為 `root`、`xrdp`、`webterm`；密碼不可空白，可以包含冒號。不符規則時 Pod 會啟動失敗，原因可用 `kubectl -n taroko logs deploy/firefox-rdp` 查看。
+- 帳號規則：小寫英文字母或 `_` 開頭，可用小寫英數字、`_`、`-`，最長 32 字元，不可為 `root`、`xrdp`、`webterm`；密碼不可空白，可以包含冒號。不符規則時 Pod 會啟動失敗，原因可用 `kubectl -n taroko logs deploy/rdp-firefox` 查看。
 - 修改 `users.txt` 後再 `kubectl apply -k manifests/multi-user` 即可：Secret 名稱帶內容雜湊（`firefox-rdp-users-<雜湊>`），名單有變就會自動重建 Pod。所有桌面都在同一個 Pod 裡，重建時所有使用中的連線都會中斷。
 - 每個帳號各有自己的桌面與家目錄；設定多個帳號時，`localhost:2222` 會先要求登入。SSH 終端機（`localhost:2210`～`2212`）不論幾個帳號，都會先詢問 SSH 目標上的帳號。
 - 已用快速開始安裝過也沒關係，直接 apply 即會改用新的名單；之後不要再執行 `install.sh`，否則帳號會還原成只有 bigred/bigred 一組。
@@ -81,7 +81,7 @@ kubectl delete -k manifests/multi-user
 用快速開始安裝的：
 
 ```bash
-kubectl -n taroko delete deploy/firefox-rdp svc/rdp-firefox
+kubectl -n taroko delete deploy/rdp-firefox svc/rdp-firefox
 kubectl -n taroko delete secret -l app.kubernetes.io/part-of=rdp-firefox
 ```
 

@@ -12,7 +12,7 @@
 #   RDP_FIREFOX_RAW    where to fetch manifests/base from (default: raw.githubusercontent.com)
 #
 # Uninstall (taroko is shared with other workloads; do not delete the namespace):
-#   kubectl -n taroko delete deploy/firefox-rdp svc/rdp-firefox
+#   kubectl -n taroko delete deploy/rdp-firefox svc/rdp-firefox
 #   kubectl -n taroko delete secret -l app.kubernetes.io/part-of=rdp-firefox
 set -euo pipefail
 
@@ -70,11 +70,11 @@ main() {
   say "Applying with kustomize"
   kubectl apply -k "$tmp"
   say "Waiting for the pod (the first image pull is about 1 GB)"
-  kubectl -n "$ns" rollout status deploy/firefox-rdp --timeout=900s
+  kubectl -n "$ns" rollout status deploy/rdp-firefox --timeout=900s
 
   # Each account list gets a new hashed Secret name; drop the old ones
   local cur s
-  cur=$(kubectl -n "$ns" get deploy firefox-rdp \
+  cur=$(kubectl -n "$ns" get deploy rdp-firefox \
     -o jsonpath='{.spec.template.spec.volumes[?(@.name=="users")].secret.secretName}')
   for s in $(kubectl -n "$ns" get secret -o name | grep '^secret/firefox-rdp-users-' || true); do
     [ "$s" = "secret/$cur" ] || kubectl -n "$ns" delete "$s"
@@ -90,7 +90,7 @@ main() {
   for f in $ips; do echo "    $f:$port"; done
   echo "  On the xrdp login screen keep Session = Xorg and log in as bigred / bigred."
   echo "  More accounts or other passwords: see manifests/multi-user (kustomize) in the repo."
-  echo "  Uninstall: kubectl -n $ns delete deploy/firefox-rdp svc/rdp-firefox"
+  echo "  Uninstall: kubectl -n $ns delete deploy/rdp-firefox svc/rdp-firefox"
   echo "             kubectl -n $ns delete secret -l app.kubernetes.io/part-of=rdp-firefox"
 }
 

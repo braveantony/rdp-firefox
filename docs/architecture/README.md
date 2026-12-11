@@ -20,7 +20,7 @@ PNG 使用 WenQuanYi Zen Hei（文泉驛正黑）字型，檢視時不需要另�
 
 ## 圖面說明
 
-- 圖中的 Pod 由 Deployment `firefox-rdp` 管理，實際的 Pod 名稱會加上隨機後綴。
+- 圖中的 Pod 由 Deployment `rdp-firefox` 管理，實際的 Pod 名稱會加上隨機後綴。
 - Service 屬於 `web-workspace`。圖中的連線表示 NodePort 的轉送關係，Service 並不是一個獨立執行的代理程式。
 - `web-workspace` 與 `taroko` 兩個 namespace 各畫成一個完整的矩形。`tkadm.taroko` 是預設的 SSH 目標，本 repo 不提供 tkadm 的部署清單。
 - Secret 名稱由 overlay 加上內容雜湊。

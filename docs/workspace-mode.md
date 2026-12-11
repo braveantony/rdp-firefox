@@ -151,12 +151,12 @@ kind: Kustomization
 resources:
 - ../manifests/workspace
 patches:
-- target: {kind: Deployment, name: workspace}
+- target: {kind: Deployment, name: rdp-firefox}
   patch: |
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      name: workspace
+      name: rdp-firefox
     spec:
       template:
         spec:
@@ -201,12 +201,12 @@ resources:
 - ../manifests/workspace
 - home-pvc.yaml
 patches:
-- target: {kind: Deployment, name: workspace}
+- target: {kind: Deployment, name: rdp-firefox}
   patch: |
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      name: workspace
+      name: rdp-firefox
     spec:
       template:
         spec:
