@@ -146,6 +146,23 @@ def tool(tool_id):
     return next(t for t in TOOLS if t.id == tool_id)
 
 
+SETTLE = 3.0   # s a tool's first window may still take the focus by itself
+
+
+def give_back(wanted, active, settling, at):
+    """The tool to bring back to the front, or None.
+
+    openbox focuses a new window, and Firefox asks for the focus again once
+    it has loaded. When the user asked for another tool (`wanted`) while
+    this one started, that request is the newer one. settling: tool id ->
+    time until which its first window counts as new; active: the tool in
+    front; at: now.
+    """
+    if wanted is None or active is None or active == wanted:
+        return None
+    return wanted if settling.get(active, 0) > at else None
+
+
 def display_name(display):
     """":10.0" -> ":10". The launchers accept a local display without a screen."""
     m = re.fullmatch(r":(\d{1,4})(\.\d+)?", display or "")

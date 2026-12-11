@@ -162,6 +162,8 @@ class Desktop:
         self.states = {}       # tool id -> one of core.STATES
         self.starting = {}     # tool id -> GLib timeout source
         self.failed = set()
+        self.wanted = None     # tool id the user asked for last (card, dock or shortcut)
+        self.settling = {}     # tool id -> until when its first window counts as new
         self.dock = core.Dock(pinned=self.mode == "pinned")
         self.geometry = core.Geometry(0)
         self.introduced = False  # the dock showed itself once a tool was up
@@ -580,7 +582,11 @@ class Desktop:
     def apply_theme(self):
         context = self.home.get_style_context()
         (context.add_class if self.theme == "dark" else context.remove_class)("dark")
-        self.home_toggle.set_label(TOGGLE_GLYPH[self.theme])
+        # set_label rebuilds the button's child even for the same text, and
+        # refresh() comes here every 2 s: the repaint, joined with a card's,
+        # left a faint rectangle on the home page (the RDP codecs are lossy)
+        if self.home_toggle.get_label() != TOGGLE_GLYPH[self.theme]:
+            self.home_toggle.set_label(TOGGLE_GLYPH[self.theme])
         self.redraw()
 
     def toggle_theme(self):
@@ -611,7 +617,8 @@ class Desktop:
         for t in core.TOOLS:
             s = core.state(t, classes, active, t.id in self.starting, t.id in self.failed)
             if s in ("open", "active"):
-                self.settle(t)
+                if self.settle(t):
+                    self.settling[t.id] = now() + core.SETTLE
                 any_window = True
             self.states[t.id] = s
             card = self.cards[t.id]
@@ -631,12 +638,20 @@ class Desktop:
             self.dock.peek(now(), core.Dock.INTRO)
         self.show_bar()
         self.apply_theme()
+        # Ctrl+Alt+3 right after the Firefox card: Firefox, still starting,
+        # takes the focus from JupyterLab; give it back
+        front = core.owner(active) if active else None
+        back = core.give_back(self.wanted, front.id if front else None, self.settling, now())
+        if back:
+            self.raise_tool(core.tool(back))
 
     def settle(self, t):
+        """Ends a start; True if the tool was starting."""
         source = self.starting.pop(t.id, None)
         if source:
             GLib.source_remove(source)
         self.failed.discard(t.id)
+        return bool(source)
 
     def fail(self, t, why):
         print(f"[workspace] {t.id}: {why}", file=sys.stderr, flush=True)
@@ -645,16 +660,23 @@ class Desktop:
         self.dock.peek(now(), FAILED_PEEK)
         self.refresh()
 
-    def activate(self, t):
-        self.dock.picked()    # a tool that has to start holds it up again in refresh()
+    def raise_tool(self, t):
+        """Brings the tool's newest window to the front; False if it has none."""
         windows = self.tool_windows(t)
-        if windows:
-            # A shortcut comes without a Gtk event; with timestamp 0 openbox
-            # raises the window but leaves the focus where it was. The home
-            # window, as the dock may be hidden.
-            when = Gtk.get_current_event_time() or GdkX11.x11_get_server_time(self.home.get_window())
-            windows[-1].activate(when)
-            self.show_bar()
+        if not windows:
+            return False
+        # A shortcut comes without a Gtk event; with timestamp 0 openbox
+        # raises the window but leaves the focus where it was. The home
+        # window, as the dock may be hidden.
+        when = Gtk.get_current_event_time() or GdkX11.x11_get_server_time(self.home.get_window())
+        windows[-1].activate(when)
+        self.show_bar()
+        return True
+
+    def activate(self, t):
+        self.wanted = t.id
+        self.dock.picked()    # a tool that has to start holds it up again in refresh()
+        if self.raise_tool(t):
             return
         if t.id in self.starting:
             return
