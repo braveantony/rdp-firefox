@@ -2,7 +2,7 @@
 
 rdp-firefox 讓你用 Windows 內建的遠端桌面（RDP）登入 Kubernetes 叢集裡的桌面，直接使用叢集內的服務。它有兩種模式：
 
-- **工作區模式**：登入後是首頁，一個工具一張卡片，按一下就開啟；開了工具之後，用底部像 macOS 那樣的 Dock（預設固定顯示，也可改成自動隱藏），或按 `Ctrl+Alt+1`～`3` 就切換到 Firefox、VSCodium（開源版的 VS Code）或 JupyterLab（瀏覽器裡的筆記本環境）。VSCodium 和 JupyterLab 可以只部署其中一個，或都不部署。
+- **工作區模式**：登入後是首頁，一個工具一張卡片，按一下就開啟；開了工具之後，用底部的 Dock（橫跨螢幕的細長工具列，預設固定顯示，也可改成自動隱藏），或按 `Ctrl+Alt+1`～`3` 就切換到 Firefox、VSCodium（開源版的 VS Code）或 JupyterLab（瀏覽器裡的筆記本環境）。VSCodium 和 JupyterLab 可以只部署其中一個，或都不部署。
 - **kiosk 模式**：登入後是全螢幕的 Firefox，裡面可以開 Web 終端機。多人可以同時使用，每人各有獨立的桌面，也能把桌面分享給別人看或一起操作。
 
 適合不想把叢集內的 Web 服務對外開放、也不想把 kubeconfig（kubectl 連線叢集用的設定檔）帶出叢集，又要讓幾個人方便使用的情境。
@@ -101,7 +101,7 @@ curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/main/instal
 
 **連線。** 使用者以 RDP 連到任一節點的 NodePort `30389`，Service 把連線轉到 Pod 的 3389 埠，由 Pod 裡的 xrdp（Linux 上的 RDP 伺服器）接手。帳號密碼通過驗證後，xrdp-sesman 啟動桌面：kiosk 模式每條連線一個，工作區模式每個帳號一個。桌面裡的程式都在叢集內執行，所以能直接連到叢集內的服務。
 
-**工作區模式。** 一個 Pod 裡最多三個 container，各用自己的映像檔：`desktop`（rdp-firefox）負責 xrdp、Firefox、桌面與底部的 首頁卡片與底部的 Dock，`vscode`（rdp-vscode）執行 VSCodium，`jupyter`（rdp-jupyter）執行 JupyterLab。按下 VSCodium 或 JupyterLab 的卡片、Dock 圖示（或它的快捷鍵）時，桌面透過 unix socket（同一台機器上的程式互相通訊用的檔案）通知對應的 container，由它以登入者的身分啟動程式，視窗直接畫在桌面上。沒有部署的 container 在 Dock 裡不會有圖示。Firefox 則是 `desktop` 自己開的視窗，按卡片才開，開啟時只有一個空白分頁，書籤列有四個 Web 終端機的書籤。斷線後桌面和裡面的工具會保留 8 小時，重新連線就接回原本的桌面。
+**工作區模式。** 一個 Pod 裡最多三個 container，各用自己的映像檔：`desktop`（rdp-firefox）負責 xrdp、Firefox、桌面、首頁卡片與底部的 Dock，`vscode`（rdp-vscode）執行 VSCodium，`jupyter`（rdp-jupyter）執行 JupyterLab。按下 VSCodium 或 JupyterLab 的卡片、Dock 圖示（或它的快捷鍵）時，桌面透過 unix socket（同一台機器上的程式互相通訊用的檔案）通知對應的 container，由它以登入者的身分啟動程式，視窗直接畫在桌面上。沒有部署的 container 在 Dock 裡不會有圖示。Firefox 則是 `desktop` 自己開的視窗，按卡片才開，開啟時只有一個空白分頁，書籤列有四個 Web 終端機的書籤。斷線後桌面和裡面的工具會保留 8 小時，重新連線就接回原本的桌面。
 
 **kiosk 模式。** Pod 只有 `desktop` 一個 container。每條連線登入後，都會拿到一個全新的桌面和全螢幕的 Firefox；斷線 2 分鐘後桌面就關閉。Web 終端機（`localhost:2210`～`2212`、`localhost:2222`）和分享桌面用的連線都只在 Pod 內部開放，從叢集外連不到。
 

@@ -10,11 +10,12 @@ itself. Clicking a card, an icon in the dock, or Ctrl+Alt+<its number>
 (openbox writes the number into the control pipe) switches to the tool's
 window, or starts the tool when it has none.
 
-The dock hides itself (core.Dock): the tools fill the whole screen, and the
-dock comes up over their bottom when the pointer rests on the bottom edge.
-On the home page it stays hidden unless called that way: the cards do its job.
-It is drawn by hand: a rounded panel of icons, a dot under each open tool,
-a bubble with the name over the icon under the pointer.
+The dock (core.Dock) is a slim bar across the bottom of the screen. Pinned,
+the default, tools end above it; auto-hide, they fill the screen and the bar
+comes up over their bottom when the pointer rests on the bottom edge. The
+home page has no dock: the cards do its job. It is drawn by hand: the icons
+in the middle of the bar, a dot under each open tool, a bubble with the name
+over the icon under the pointer.
 """
 import math
 import os
@@ -300,6 +301,8 @@ class Desktop:
         self.home.set_size_request(width, height)
         self.home.resize(width, height)
         w, h = self.geometry.size
+        self.geometry = core.Geometry(self.geometry.count, width)
+        w, h = self.geometry.size
         self.bar.set_size_request(w, h)
         self.bar.resize(w, h)
         x, y = self.bar_origin()
@@ -310,21 +313,21 @@ class Desktop:
         self.reserve()
 
     def reserve(self):
-        """Pinned, the window manager keeps maximized tools above the panel
+        """Pinned, the window manager keeps maximized tools above the bar
         (a strut); auto-hide, they take the whole screen and the dock comes
         over them."""
         gdk_window = self.bar.get_window()
         if gdk_window is None:
             return
         g = self.geometry
-        height = g.PANEL + g.BELOW if self.mode == "pinned" else 0
+        height = g.PANEL if self.mode == "pinned" else 0
         value = core.strut(self.screen_size()[0], height)
         for prop, cells in (("_NET_WM_STRUT_PARTIAL", value), ("_NET_WM_STRUT", ", ".join(value.split(", ")[:4]))):
             subprocess.run(["xprop", "-id", str(gdk_window.get_xid()), "-f", prop, "32c", "-set", prop, cells],
                            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def shape(self):
-        """Only the panel, and the bubble while it shows, belong to the
+        """Only the bar, and the bubble while it shows, belong to the
         window: the rest lets the tool behind it be seen and clicked."""
         if self.bar.get_window() is None:
             return
@@ -334,7 +337,7 @@ class Desktop:
 
     def shape_rows(self):
         g = self.geometry
-        rows = core.rounded_rows(*g.panel, g.RADIUS)
+        rows = [g.panel]
         bubble = self.bubble_box()
         if bubble:
             x, y, w, h = bubble
@@ -376,39 +379,38 @@ class Desktop:
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
 
-        rounded(cr, px + 0.5, py + 0.5, pw - 1, ph - 1, g.RADIUS)
         if self.backdrop is not None:
-            cr.save()
-            cr.clip_preserve()
             Gdk.cairo_set_source_pixbuf(cr, self.backdrop, px, py)
             cr.paint()
-            cr.restore()
         r, gr, b, a = look["panel"]
         cr.set_source_rgba(r, gr, b, a if self.backdrop is not None else 1)
-        cr.fill_preserve()
-        cr.set_source_rgba(*look["edge"])
+        cr.rectangle(px, py, pw, ph)
+        cr.fill()
+        cr.set_source_rgba(*look["edge"])       # a hairline along the top, no frame
         cr.set_line_width(1)
+        cr.move_to(px, py + 0.5)
+        cr.line_to(px + pw, py + 0.5)
         cr.stroke()
 
         tools, buttons = g.centres()
-        top = py + 8
+        top = py + 4
         for i, t in enumerate(self.offered):
             cx, state = tools[i], self.states.get(t.id, "closed")
             lift = 0
             if state == "starting":
-                lift = abs(math.sin(math.pi * now() / BOUNCE)) * 12
+                lift = abs(math.sin(math.pi * now() / BOUNCE)) * 7
             Gdk.cairo_set_source_pixbuf(cr, self.icons[t.id], cx - g.ICON // 2, top - lift)
             cr.paint()
             if state in ("open", "active"):
                 cr.set_source_rgba(*look["dot"])
-                cr.arc(cx, py + ph - 8, 2.5, 0, 2 * math.pi)
+                cr.arc(cx, py + ph - 4, 2, 0, 2 * math.pi)
                 cr.fill()
             if state == "failed":
                 bx, by = cx + g.ICON // 2 - 4, top + 2
                 cr.set_source_rgba(*BADGE)
-                cr.arc(bx, by, 10, 0, 2 * math.pi)
+                cr.arc(bx, by, 8, 0, 2 * math.pi)
                 cr.fill()
-                layout = text_layout(cr, "!", 13, bold=True)
+                layout = text_layout(cr, "!", 11, bold=True)
                 lw, lh = layout.get_pixel_size()
                 cr.set_source_rgba(1, 1, 1, 1)
                 cr.move_to(bx - lw / 2, by - lh / 2)
@@ -416,18 +418,18 @@ class Desktop:
 
         dx = g.divider() + 0.5
         cr.set_source_rgba(*look["divider"])
-        cr.move_to(dx, py + 14)
-        cr.line_to(dx, py + ph - 14)
+        cr.move_to(dx, py + 9)
+        cr.line_to(dx, py + ph - 9)
         cr.stroke()
 
         cy = py + ph // 2 - 2
         for name, bx in buttons.items():
             if self.hover == name:
                 cr.set_source_rgba(*look["hover"])
-                cr.arc(bx, cy, 18, 0, 2 * math.pi)
+                cr.arc(bx, cy, 15, 0, 2 * math.pi)
                 cr.fill()
         self.draw_pin(cr, buttons["pin"], cy, look)
-        layout = text_layout(cr, TOGGLE_GLYPH[self.theme], 20)
+        layout = text_layout(cr, TOGGLE_GLYPH[self.theme], 16)
         lw, lh = layout.get_pixel_size()
         cr.set_source_rgba(*look["text"])
         cr.move_to(buttons["theme"] - lw / 2, cy - lh / 2)
@@ -461,19 +463,19 @@ class Desktop:
         if self.mode != "pinned":
             cr.rotate(math.pi / 4)
         cr.set_source_rgba(*look["text"])
-        cr.set_line_width(1.6)
-        cr.move_to(-5, -9)          # head
-        cr.line_to(5, -9)
-        cr.line_to(3, -1)
-        cr.line_to(7, 3)
-        cr.line_to(-7, 3)
-        cr.line_to(-3, -1)
+        cr.set_line_width(1.4)
+        cr.move_to(-4, -7)          # head
+        cr.line_to(4, -7)
+        cr.line_to(2, -1)
+        cr.line_to(5, 2)
+        cr.line_to(-5, 2)
+        cr.line_to(-2, -1)
         cr.close_path()
         if self.mode == "pinned":
             cr.fill_preserve()
         cr.stroke()
-        cr.move_to(0, 3)            # needle
-        cr.line_to(0, 11)
+        cr.move_to(0, 2)            # needle
+        cr.line_to(0, 8)
         cr.stroke()
         cr.restore()
 
@@ -601,7 +603,7 @@ class Desktop:
         offered = tuple(t for t in core.TOOLS if core.available(t))
         if offered != self.offered:
             self.offered = offered
-            self.geometry = core.Geometry(len(offered))
+            self.geometry = core.Geometry(len(offered), self.screen_size()[0])
             self.hover = None
             self.layout()
         self.numbers = core.numbers(self.offered)

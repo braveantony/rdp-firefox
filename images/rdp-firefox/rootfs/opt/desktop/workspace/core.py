@@ -60,45 +60,47 @@ def tooltip(label, state, number):
 
 @dataclass(frozen=True)
 class Geometry:
-    """Where things are in the dock's window: a rounded panel sized to its
-    icons, centred, with room above it for the bubble and a gap below.
-    The window is wider than the panel so a bubble at either end fits; only
-    the panel (and the bubble, while it shows) are part of the window's shape.
+    """Where things are in the dock's window: a slim bar across the bottom
+    of the screen with the icons centred on it, and room above it for the
+    bubble. Only the bar (and the bubble, while it shows) are part of the
+    window's shape; pinned, the bar's height is what tools give up.
     """
     count: int              # tools with an icon
-    ICON = 52
-    CELL = 68               # one icon and the space around it
-    PAD = 10                # panel edge to the first and after the last item
-    PANEL = 74              # panel height
-    RADIUS = 18
-    DIVIDER = 17            # the line before the two buttons, with its space
-    TOGGLE = 44             # each button: pinned / auto-hide, then light / dark
+    width: int = 1280       # the screen's
+    ICON = 32
+    CELL = 44               # one icon and the space around it
+    PAD = 8                 # space before the first and after the last item
+    PANEL = 46              # bar height
+    DIVIDER = 13            # the line before the two buttons, with its space
+    TOGGLE = 36             # each button: pinned / auto-hide, then light / dark
     ABOVE = 40              # room for the bubble
-    BELOW = 6               # gap under the panel
-    SIDE = 90               # room each side for a bubble wider than its icon
 
     @property
-    def panel_width(self):
+    def items_width(self):
         return 2 * self.PAD + self.count * self.CELL + self.DIVIDER + 2 * self.TOGGLE
 
     @property
     def size(self):
-        return self.panel_width + 2 * self.SIDE, self.ABOVE + self.PANEL + self.BELOW
+        return self.width, self.ABOVE + self.PANEL
 
     @property
     def panel(self):
-        """x, y, width, height of the panel in the window."""
-        return self.SIDE, self.ABOVE, self.panel_width, self.PANEL
+        """x, y, width, height of the bar in the window."""
+        return 0, self.ABOVE, self.width, self.PANEL
+
+    def start(self):
+        """x of the first item's cell: the items sit in the middle."""
+        return (self.width - self.items_width) // 2 + self.PAD
 
     def centres(self):
         """x of the middle of each tool's icon, and of each button by name."""
-        x0 = self.SIDE + self.PAD
+        x0 = self.start()
         tools = [x0 + i * self.CELL + self.CELL // 2 for i in range(self.count)]
         b0 = x0 + self.count * self.CELL + self.DIVIDER + self.TOGGLE // 2
         return tools, {"pin": b0, "theme": b0 + self.TOGGLE}
 
     def divider(self):
-        return self.SIDE + self.PAD + self.count * self.CELL + self.DIVIDER // 2
+        return self.start() + self.count * self.CELL + self.DIVIDER // 2
 
     def hit(self, x, y):
         """What (x, y) in the window points at: a tool's index, a button's

@@ -168,29 +168,31 @@ class TooltipTest(unittest.TestCase):
 
 
 class GeometryTest(unittest.TestCase):
-    def test_the_panel_fits_its_icons_not_the_screen(self):
-        three, one = core.Geometry(3), core.Geometry(1)
-        self.assertEqual(three.panel_width - one.panel_width, 2 * core.Geometry.CELL)
-        self.assertLess(three.panel_width, 400)
+    def test_a_slim_bar_across_the_screen(self):
+        g = core.Geometry(3, 1280)
+        self.assertEqual(g.panel, (0, g.ABOVE, 1280, 46))
+        self.assertEqual(g.size, (1280, g.ABOVE + 46))       # nothing under the bar
 
-    def test_the_panel_sits_in_the_middle_of_its_window_above_a_gap(self):
-        g = core.Geometry(3)
-        x, y, w, h = g.panel
-        width, height = g.size
-        self.assertEqual(x, width - x - w)
-        self.assertEqual(height - (y + h), core.Geometry.BELOW)
+    def test_the_items_sit_in_the_middle(self):
+        g = core.Geometry(3, 1280)
+        tools, buttons = g.centres()
+        first = tools[0] - g.CELL // 2 - g.PAD
+        last = buttons["theme"] + g.TOGGLE // 2 + g.PAD
+        self.assertEqual(last - first, g.items_width)
+        self.assertLessEqual(abs(first - (1280 - last)), 1)
+        self.assertEqual(core.Geometry(3, 1920).centres()[0][0] - tools[0], 320)
 
     def test_hit(self):
         g = core.Geometry(3)
         tools, buttons = g.centres()
-        y = g.panel[1] + 30
+        y = g.panel[1] + 20
         self.assertEqual([g.hit(cx, y) for cx in tools], [0, 1, 2])
         self.assertEqual(g.hit(buttons["pin"], y), "pin")
         self.assertEqual(g.hit(buttons["theme"], y), "theme")
         self.assertLess(buttons["pin"], buttons["theme"])
         self.assertIsNone(g.hit(g.divider(), y))
-        self.assertIsNone(g.hit(tools[0], 5))        # above the panel
-        self.assertIsNone(g.hit(2, y))                # beside it
+        self.assertIsNone(g.hit(tools[0], 5))        # above the bar
+        self.assertIsNone(g.hit(2, y))                # on the bar, left of the items
 
     def test_rounded_rows_cut_the_corners(self):
         rows = core.rounded_rows(0, 0, 100, 40, 10)

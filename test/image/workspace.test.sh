@@ -21,17 +21,17 @@ OUT=$PWD/test/e2e/out
 USERS=$OUT/workspace-users
 # The client's screen is 1280x800 (test/e2e/client/login.sh)
 W=1280; H=800
-# The dock: a panel centred at the bottom, its icons, the pin (pinned /
-# auto-hide) and the theme toggle at the positions core.Geometry gives for
-# three tools. Pinned (the default), tools end RESERVE px above the bottom;
+# The dock: a slim bar across the bottom, its icons in the middle, the pin
+# (pinned / auto-hide) and the theme toggle at the positions core.Geometry
+# gives for three tools. Pinned (the default), tools end RESERVE px above the bottom;
 # auto-hide, the pointer resting on the bottom edge brings it up (reveal).
 # shellcheck disable=SC2046
 read -r TAB1 TAB2 TAB3 PIN_X TOGGLE_X BAR_Y PANEL_Y DIVIDER_X RESERVE < <(python3 -c '
 import sys; sys.path.insert(0, "images/rdp-firefox/rootfs/opt/desktop/workspace"); import core
-W, H = map(int, sys.argv[1:]); g = core.Geometry(3); w, h = g.size; x0, y0 = (W - w) // 2, H - h
+W, H = map(int, sys.argv[1:]); g = core.Geometry(3, W); w, h = g.size; x0, y0 = (W - w) // 2, H - h
 tools, buttons = g.centres(); _, py, _, ph = g.panel
 print(*[x0 + c for c in tools], x0 + buttons["pin"], x0 + buttons["theme"], y0 + py + ph // 2, y0 + py,
-      x0 + g.divider(), g.PANEL + g.BELOW)' $W $H)
+      x0 + g.divider(), g.PANEL)' $W $H)
 # The home page: three 320 px cards 32 px apart, centred (one card alone: in the middle)
 CARD1=288; CARD2=640; CARD3=992; CARD_Y=400
 # busybox pgrep -x does not match Firefox by name; match its command line
@@ -203,7 +203,7 @@ sleep 3; shot alice :81 2-vscode
 reveal alice :81 "$A"; shot alice :81 2b-vscode-bar
 [ "$(bar_look alice :81)" = light ] && pass "and stays light over the dark VSCodium" || bad "dock over VSCodium is $(bar_look alice :81)"
 # Dots under the open tools (Firefox, VSCodium), none under JupyterLab
-DOT_Y=$((PANEL_Y + 74 - 8))
+DOT_Y=$((H - 4))
 [ "$(level alice :81 $TAB1 $DOT_Y)" -lt 100 ] && [ "$(level alice :81 $TAB2 $DOT_Y)" -lt 100 ] && [ "$(level alice :81 $TAB3 $DOT_Y)" -gt 180 ] \
   && pass "a dot under each open tool, none under JupyterLab" || bad "dot levels: $(level alice :81 $TAB1 $DOT_Y) $(level alice :81 $TAB2 $DOT_Y) $(level alice :81 $TAB3 $DOT_Y)"
 point alice :81 $TAB2 $BAR_Y; sleep 1
