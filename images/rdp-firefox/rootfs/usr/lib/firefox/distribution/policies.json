@@ -15,11 +15,6 @@
     "DisplayBookmarksToolbar": "always",
     "Bookmarks": [
       {
-        "Title": "tkcdc",
-        "URL": "http://localhost:2210",
-        "Placement": "toolbar"
-      },
-      {
         "Title": "tkadm",
         "URL": "http://localhost:2211",
         "Placement": "toolbar"
@@ -38,6 +33,14 @@
     "Preferences": {
       "browser.startup.couldRestoreSession.count": {
         "Value": -1,
+        "Status": "locked"
+      },
+      "network.lna.enabled": {
+        "Value": true,
+        "Status": "locked"
+      },
+      "network.lna.blocking": {
+        "Value": true,
         "Status": "locked"
       }
     }

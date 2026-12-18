@@ -17,14 +17,13 @@ dnum=${dnum%%.*}
 # sesman wrote this display's cookie to the real home; keep using it
 export XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
 
-# Keyed by display and UID: a stale directory left by another account on the
-# same display number (sticky /tmp/sess) can never block this session
-S="/tmp/sess/$dnum.$(id -u)"
+# Inside this account's own directory, which the entrypoint made (0700): it
+# holds the share PINs and the Firefox profile, and no other account of the
+# pod can create, read or swap anything in it
+S="/tmp/sess/$(id -u)/$dnum"
 rm -rf "$S"
-# Private to this account: it holds the share PINs, and other accounts may be
-# logged in to the same pod (mkdir -p would leave $S itself world-readable)
 umask 077
-mkdir -m 700 "$S"
+mkdir -m 700 "$S" || exit 1
 if [ "$(cat /run/rdp-mode 2>/dev/null)" = workspace ]; then
   . /opt/desktop/workspace/session.sh
   exit 0

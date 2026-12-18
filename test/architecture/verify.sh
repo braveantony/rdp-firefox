@@ -7,14 +7,15 @@
 #
 # Default: does not change the deployment. Reads settings and state, opens one Web
 # terminal tab for a few seconds, and starts one short-lived Pod (deleted afterwards)
-# that tries ports 3389, 2210, 2211, 2212 and 2222 from outside the rdp-firefox Pod.
+# that tries ports 3389, 2210, 2211, 2212 and 2222 from outside the rdp-firefox Pod
+# (2210 is the tkcdc terminal, started only with TKCDC_TERMINAL=1).
 #   --login USER   also log in over RDP twice as USER with the test client from
 #                  test/e2e/client (needs podman), check what starts at login, then
 #                  disconnect and check that both desktops are removed after 2 minutes
 #                  (adds about 3 minutes, uses 2 of the MAX_SESSIONS desktops). The
 #                  password comes from $RDP_PASSWORD, or is asked for; it is passed to
 #                  the client on stdin, never on a command line.
-#   --destructive  also stop the :2210 ttyd and check that Kubernetes restarts the
+#   --destructive  also stop the :2211 ttyd and check that Kubernetes restarts the
 #                  container; this closes every desktop in the Pod
 #
 # Needs kubectl, and a connection from this computer to the nodes (NodePort 30389).
@@ -193,7 +194,15 @@ daemon() {
 daemon "① xrdp-sesman" '^xrdp-sesman ' root
 daemon "① xrdp" '^xrdp --nodaemon' xrdp
 daemon "④ ttyd :2222 ($mode)" "^ttyd -W -O -i lo .*$bash_re" "$bash_user"
-daemon "⑤ ttyd :2210" '^ttyd -W -O -i lo .* -p 2210 /opt/desktop/term[.]sh /usr/bin/myssh tkcdc[.]taroko 22$' webterm
+# The tkcdc terminal (2210) runs only with TKCDC_TERMINAL=1
+tkcdc=$(podjp '{.spec.containers[0].env[?(@.name=="TKCDC_TERMINAL")].value}')
+if [ "$tkcdc" = 1 ]; then
+  daemon "⑤ ttyd :2210 (TKCDC_TERMINAL=1)" '^ttyd -W -O -i lo .* -p 2210 /opt/desktop/term[.]sh /usr/bin/myssh tkcdc[.]taroko 22$' webterm
+  terminals="2210 2211 2212 2222"
+else
+  eq "⑤ no ttyd :2210 without TKCDC_TERMINAL=1" "$(proc "$ps_all" "$ep" ' -p 2210 ')" ""
+  terminals="2211 2212 2222"
+fi
 daemon "⑤ ttyd :2211" '^ttyd -W -O -i lo .* -p 2211 /opt/desktop/term[.]sh /usr/bin/myssh tkadm[.]taroko 22100$' webterm
 daemon "⑤ ttyd :2212" '^ttyd -W -O -i lo .* -p 2212 /opt/desktop/term[.]sh /usr/bin/sshlkh lkhadm[.]lkh 22101$' webterm
 
@@ -219,13 +228,13 @@ if [ "$naccounts" -eq 1 ]; then
   ok "④ a terminal tab gets a throwaway HOME ($h), deleted when the tab closes" \
     test "$open $gone" = "yes yes"
 else
-  read -r b d a <<<"$(tab_homes 2210)"
+  read -r b d a <<<"$(tab_homes 2211)"
   ok "⑤ a terminal tab gets a throwaway HOME, deleted when the tab closes ($b -> $d -> $a)" \
     test "$d" = $((b + 1)) -a "$a" = "$b"
 fi
 
 say "architecture.md: 其他連線"
-for p in 2210 2211 2212 2222; do
+for p in $terminals; do
   ok "ttyd :$p listens on loopback only" loop_listen $p
   eq "ttyd :$p accepts a WebSocket from http://localhost:$p" \
     "$(ws $p "http://localhost:$p")" "HTTP/1.1 101 Switching Protocols"
@@ -300,8 +309,8 @@ say "Desktops already open"
 before=$(displays)
 [ -n "$before" ] || skip "nobody is logged in (use --login to check ② and ③)"
 for d in $before; do
-  # The desktop's account, from its session directory /tmp/sess/<display>.<uid>
-  u=$(kx sh -c "ls -d /tmp/sess/$d.* 2>/dev/null | sed 's/.*[.]//' | head -1")
+  # The desktop's account, from its session directory /tmp/sess/<uid>/<display>
+  u=$(kx sh -c "ls -d /tmp/sess/*/$d 2>/dev/null | cut -d/ -f4 | head -1")
   check_desktop "$d" "$(kx awk -F: -v u="$u" '$3 == u {print $1}' /etc/passwd)"
 done
 
@@ -368,8 +377,8 @@ if [ -n "$login" ]; then
       eq "closing Firefox does not restart the container" "$(restarts)" "$rc"
 
       uid=$(kx id -u "$login")
-      ok "the desktops keep their files under /tmp/sess/<display>.$uid" \
-        kx sh -c "for d in $new; do test -d /tmp/sess/\$d.$uid || exit 1; done"
+      ok "the desktops keep their files under /tmp/sess/$uid/<display>" \
+        kx sh -c "for d in $new; do test -d /tmp/sess/$uid/\$d || exit 1; done"
       # The client takes its screenshot about 35 seconds after starting
       for i in $(seq 1 12); do
         [ -s "$out/login-a.png" ] && [ -s "$out/login-b.png" ] && break
@@ -388,17 +397,17 @@ if [ -n "$login" ]; then
       ok "the desktops are removed 100-180 seconds after disconnecting (took ${el}s)" \
         test -z "${left// /}" -a "$el" -ge 100 -a "$el" -le 180
       ok "their files and VNC ports are gone" kx sh -c "for d in $new; do
-        test ! -e /tmp/sess/\$d.$uid && ! netstat -ltn | grep -q \":59\$d \" || exit 1; done"
+        test ! -e /tmp/sess/$uid/\$d && ! netstat -ltn | grep -q \":59\$d \" || exit 1; done"
     fi
   fi
 fi
 
 if [ "$destructive" = 1 ]; then
   say "Container restart (--destructive)"
-  echo "Stopping ttyd :2210 in $pod in 5 seconds; this closes every desktop (Ctrl+C to cancel)"
+  echo "Stopping ttyd :2211 in $pod in 5 seconds; this closes every desktop (Ctrl+C to cancel)"
   sleep 5
   rc=$(restarts)
-  kx kill "$(field 1 "$(proc "$(pstree)" "$ep" '^ttyd .* -p 2210 ')")"
+  kx kill "$(field 1 "$(proc "$(pstree)" "$ep" '^ttyd .* -p 2211 ')")"
   for i in $(seq 1 24); do
     sleep 5
     [ "$(restarts)" -gt "$rc" ] && [ "$(podjp '{.status.containerStatuses[0].ready}')" = true ] && break

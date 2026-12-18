@@ -8,6 +8,7 @@ serves no socket gets no tab and no shortcut.
 import os
 import re
 import socket
+import stat
 from dataclasses import dataclass
 
 # The dock's colours: the same whichever tool is in front; the user picks
@@ -169,6 +170,34 @@ def display_name(display):
     if not m:
         raise ValueError(f"not a local X display: {display!r}")
     return f":{m.group(1)}"
+
+
+def private_dir(path):
+    """Create the directory `path` for this account alone, or take the one
+    already there only when this account owns it and nobody else can use it.
+    Raises PermissionError otherwise: a directory another account made could
+    be read or swapped by it (a Firefox profile, the session directory)."""
+    try:
+        os.mkdir(path, 0o700)
+    except FileExistsError:
+        pass
+    return _private(path, stat.S_ISDIR, "directory")
+
+
+def private_fifo(path):
+    """private_dir for a named pipe: the shortcut pipe of the session."""
+    try:
+        os.mkfifo(path, 0o600)
+    except FileExistsError:
+        pass
+    return _private(path, stat.S_ISFIFO, "pipe")
+
+
+def _private(path, is_kind, kind):
+    st = os.lstat(path)
+    if not is_kind(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+        raise PermissionError(f"{path} is not a {kind} of this account alone")
+    return path
 
 
 def request(path, display, timeout=5.0):

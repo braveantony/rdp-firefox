@@ -41,6 +41,63 @@ class DisplayTest(unittest.TestCase):
                 core.display_name(bad)
 
 
+class PrivateTest(unittest.TestCase):
+    """The session directory, the Firefox profile and the shortcut pipe must be
+    this account's alone: another account may have made them first."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.tmp.name, "p")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_a_new_directory_is_private(self):
+        core.private_dir(self.path)
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o700)
+
+    def test_a_new_pipe_is_private(self):
+        core.private_fifo(self.path)
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
+
+    def test_its_own_are_taken_again(self):
+        # workspace.py restarts within a session and finds both in place
+        core.private_dir(self.path)
+        self.assertEqual(core.private_dir(self.path), self.path)
+        pipe = os.path.join(self.path, "ctl")
+        core.private_fifo(pipe)
+        self.assertEqual(core.private_fifo(pipe), pipe)
+
+    def test_another_accounts_are_refused(self):
+        os.mkdir(self.path, 0o700)
+        os.chown(self.path, 4321, 4321)   # the tests run as root
+        with self.assertRaises(PermissionError):
+            core.private_dir(self.path)
+        pipe = os.path.join(self.tmp.name, "ctl")
+        os.mkfifo(pipe, 0o600)
+        os.chown(pipe, 4321, 4321)
+        with self.assertRaises(PermissionError):
+            core.private_fifo(pipe)
+
+    def test_ones_others_can_use_are_refused(self):
+        os.mkdir(self.path)
+        os.chmod(self.path, 0o1777)
+        with self.assertRaises(PermissionError):
+            core.private_dir(self.path)
+        pipe = os.path.join(self.tmp.name, "ctl")
+        os.mkfifo(pipe)
+        os.chmod(pipe, 0o666)
+        with self.assertRaises(PermissionError):
+            core.private_fifo(pipe)
+
+    def test_the_wrong_kind_is_refused(self):
+        os.symlink(self.tmp.name, self.path)   # a link to a private directory is not one
+        with self.assertRaises(PermissionError):
+            core.private_dir(self.path)
+        with self.assertRaises(PermissionError):
+            core.private_fifo(self.path)
+
+
 class RequestTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()

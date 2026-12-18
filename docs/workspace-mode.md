@@ -46,7 +46,7 @@
 
 ![自動隱藏時，VSCodium 在前面，滑鼠停在 VSCodium 圖示上：上方是名稱泡泡，開著的工具下方有小點](images/workspace-02-toolbar.png)
 
-Firefox 開啟後只有一個空白分頁，書籤列有四個書籤，對應四個 Web 終端機：tkcdc（`localhost:2210`，SSH 到 tkcdc）、tkadm（`2211`，SSH 到 tkadm）、lkhadm（`2212`，SSH 到 lkhadm）、local-bash（`2222`，本機 bash）。JupyterLab 第一次開啟大約需要半分鐘。
+Firefox 開啟後只有一個空白分頁，書籤列有三個書籤，對應三個 Web 終端機：tkadm（`localhost:2211`，SSH 到 tkadm）、lkhadm（`2212`，SSH 到 lkhadm）、local-bash（`2222`，本機 bash）。JupyterLab 第一次開啟大約需要半分鐘。
 
 ## 怎麼運作
 
@@ -79,7 +79,7 @@ Firefox 開啟後只有一個空白分頁，書籤列有四個書籤，對應四
 | 有一個節點放得下整個 Pod：三個 container 合計要求 0.8 核心、2 GiB 記憶體 | `kubectl describe nodes`，看每個節點的 `Allocatable` 和已經被要求走多少（`Allocated resources`） | Pod 停在 `Pending`，見[資源與人數](#資源與人數) |
 | namespace `taroko` 已經存在 | `kubectl get namespace taroko` | 沒有就 `kubectl create namespace taroko`；manifest 不含 Namespace，因為 `taroko` 也放著其他服務 |
 | NodePort `30389` 沒有被占用（kiosk 模式用的也是這個埠，同一個叢集只能裝其中一種）。從舊版升級時，舊版在 `web-workspace` 的 Service 也占著這個埠，要先移除舊版 | `kubectl get svc -A \| grep 30389` 沒有輸出 | `kubectl apply` 回報 `provided port is already allocated` |
-| SSH 終端機的主機已經部署：`tkcdc.taroko:22`、`tkadm.taroko:22100`、`lkhadm.lkh:22101` | `kubectl -n taroko get pod,svc` | 桌面照常可用，但對應的終端機連不上，VSCodium 也連不到 tkadm |
+| SSH 終端機的主機已經部署：`tkadm.taroko:22100`、`lkhadm.lkh:22101`（設定 `TKCDC_TERMINAL=1` 時還有 `tkcdc.taroko:22`） | `kubectl -n taroko get pod,svc` | 桌面照常可用，但對應的終端機連不上，VSCodium 也連不到 tkadm |
 
 這些主機要另外部署，本 repo 不提供。VSCodium 要連到 tkadm，tkadm 的 sshd 還得允許埠轉發，見 rdp-vscode 的 README。
 

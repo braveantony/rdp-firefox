@@ -707,10 +707,9 @@ class Desktop:
     def start_firefox(self, t):
         # The profile is per session, so it goes away with the desktop. No URL:
         # one blank tab (Homepage policy); the web terminals are toolbar bookmarks
-        profile = os.path.join(self.session, f"firefox-{t.id}")
-        command = ["firefox", "--new-instance", "--profile", profile]
         try:
-            os.makedirs(profile, mode=0o700, exist_ok=True)
+            profile = core.private_dir(os.path.join(core.private_dir(self.session), f"firefox-{t.id}"))
+            command = ["firefox", "--new-instance", "--profile", profile]
             subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError as e:
@@ -721,9 +720,11 @@ class Desktop:
 
     def listen(self):
         """Ctrl+Alt+<n> in openbox's rc.xml writes "<n>" into this pipe."""
-        path = os.path.join(self.session, CONTROL)
-        if not os.path.exists(path):
-            os.mkfifo(path, 0o600)
+        try:
+            path = core.private_fifo(os.path.join(core.private_dir(self.session), CONTROL))
+        except OSError as e:
+            print(f"[workspace] no shortcuts: {e}", file=sys.stderr)
+            return
         # Opened for writing too, so the pipe never reports end-of-file
         self.control = os.fdopen(os.open(path, os.O_RDWR | os.O_NONBLOCK), "r")
         GLib.io_add_watch(self.control, GLib.PRIORITY_DEFAULT, GLib.IO_IN, self.on_command)
