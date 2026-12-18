@@ -15,11 +15,6 @@
     "DisplayBookmarksToolbar": "always",
     "Bookmarks": [
       {
-        "Title": "tkcdc",
-        "URL": "http://localhost:2210",
-        "Placement": "toolbar"
-      },
-      {
         "Title": "tkadm",
         "URL": "http://localhost:2211",
         "Placement": "toolbar"

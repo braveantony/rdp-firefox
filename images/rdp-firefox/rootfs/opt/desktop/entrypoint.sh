@@ -9,6 +9,8 @@ MAX_SESSIONS="${MAX_SESSIONS:-4}"
 #   VSCodium and JupyterLab; the last two run in other containers of the pod
 #   (rdp-vscode / rdp-jupyter with RDP_MODE=attached) and draw on this desktop.
 RDP_MODE="${RDP_MODE:-kiosk}"
+# TKCDC_TERMINAL=1 brings back the tkcdc web terminal (localhost:2210) and its bookmark
+TKCDC_TERMINAL="${TKCDC_TERMINAL:-0}"
 DISCONNECTED_TIMEOUT="${DISCONNECTED_TIMEOUT:-28800}"
 case "$RDP_MODE" in
   kiosk|workspace) ;;
@@ -16,6 +18,10 @@ case "$RDP_MODE" in
 esac
 case "$DISCONNECTED_TIMEOUT" in
   ''|*[!0-9]*) echo "[entrypoint] invalid DISCONNECTED_TIMEOUT: $DISCONNECTED_TIMEOUT" >&2; exit 1 ;;
+esac
+case "$TKCDC_TERMINAL" in
+  0|1) ;;
+  *) echo "[entrypoint] invalid TKCDC_TERMINAL: $TKCDC_TERMINAL (use 0 or 1)" >&2; exit 1 ;;
 esac
 
 # /home and /dev/shm may be volumes the accounts share (a Kubernetes emptyDir
@@ -107,6 +113,21 @@ if [ "$RDP_MODE" = workspace ]; then
   install -d -m 755 /run/rdp-workspace
 fi
 
+if [ "$TKCDC_TERMINAL" = 1 ]; then
+  # Before any login: Firefox reads the bookmarks when a session starts it
+  python3 - <<'PY'
+import json
+path = "/usr/lib/firefox/distribution/policies.json"
+with open(path) as f:
+    policies = json.load(f)
+marks = policies["policies"]["Bookmarks"]
+if not any(m["URL"] == "http://localhost:2210" for m in marks):
+    marks.insert(0, {"Title": "tkcdc", "URL": "http://localhost:2210", "Placement": "toolbar"})
+    with open(path, "w") as f:
+        json.dump(policies, f, indent=2)
+PY
+fi
+
 xrdp-sesman --nodaemon &
 xrdp --nodaemon &
 
@@ -132,7 +153,9 @@ ssh_term() {  # ssh_term <port> <command...>
   ttyd "${TTYD_OPTS[@]}" "${SSH_LOOK[@]}" -u "$(id -u webterm)" -g "$(id -g webterm)" -p "$1" \
     /opt/desktop/term.sh "${@:2}" &
 }
-ssh_term 2210 /usr/bin/myssh tkcdc.taroko 22
+if [ "$TKCDC_TERMINAL" = 1 ]; then
+  ssh_term 2210 /usr/bin/myssh tkcdc.taroko 22
+fi
 ssh_term 2211 /usr/bin/myssh tkadm.taroko 22100
 ssh_term 2212 /usr/bin/sshlkh lkhadm.lkh 22101
 
