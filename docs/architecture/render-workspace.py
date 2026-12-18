@@ -112,7 +112,7 @@ frame(32, 180, 888, 722, "Pod（Deployment rdp-firefox）", "pod", 19, lx=48, ly
 frame(44, 216, 876, 510, "desktop（rdp-firefox）", "container", 18, lx=58, ly=240)
 box("xrdp", 380, 252, 496, 292, "xrdp :3389")
 box("sesman", 548, 252, 676, 292, "xrdp-sesman")
-box("ttyd", 712, 252, 828, 292, "ttyd ×4")
+box("ttyd", 712, 252, 828, 292, "ttyd ×3")
 frame(90, 312, 790, 496, "桌面 session", "session", 18, lx=106, ly=352)
 box("openbox", 250, 326, 350, 366, "openbox")
 box("fcitx5", 370, 326, 460, 366, "fcitx5")
@@ -144,7 +144,8 @@ box("deploy", 36, 796, 554, 930, None, fs=16, lines=[
 # SSH hosts the web terminals and VSCodium reach (deployed separately)
 frame(590, 750, 900, 946, "SSH 主機", "pod", 19, lx=756, ly=780)
 box("ssh", 610, 820, 880, 930, None, fs=16, lines=[
-    "tkcdc.taroko:22", "tkadm.taroko:22100", "lkhadm.lkh:22101"])
+    "tkadm.taroko:22100", "lkhadm.lkh:22101",
+    "tkcdc.taroko:22（選配）"])
 
 # ---------------------------------------------------------------- paths
 path("1a client-svc", PURPLE, [(438, 90), (438, 126)])
@@ -197,8 +198,8 @@ steps = [
     (1, PURPLE, "RDP 連線進來", ["mstsc → 節點 IP:30389 → xrdp :3389"]),
     (2, PURPLE, "登入並啟動桌面", ["xrdp-sesman 驗證帳號，每個帳號一個 Xorg :N"]),
     (3, PURPLE, "首頁：每個工具一張卡片", ["只有部署了的工具才有卡片；按卡片開啟"]),
-    (4, GREEN, "Firefox 與 Web 終端機", ["一個空白分頁，書籤列四個書籤接到 ttyd"]),
-    (5, GREEN, "終端機 SSH 到主機", ["tkcdc、tkadm、lkhadm；local-bash 在 Pod 內"]),
+    (4, GREEN, "Firefox 與 Web 終端機", ["一個空白分頁，書籤列三個書籤接到 ttyd"]),
+    (5, GREEN, "終端機 SSH 到主機", ["tkadm、lkhadm；local-bash 在 Pod 內；tkcdc 選配"]),
     (6, GREEN, "開 VSCodium 或 JupyterLab", ["卡片、Dock 或快捷鍵，請求經 unix socket 送出"]),
     (7, GREEN, "啟動服務開啟程式", ["以登入者的身分執行，程式留在自己的 container"]),
     (8, PURPLE, "視窗畫回桌面", ["底部細條 Dock 切換工具，可固定或自動隱藏"]),
