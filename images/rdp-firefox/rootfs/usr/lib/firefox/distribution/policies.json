@@ -39,6 +39,14 @@
       "browser.startup.couldRestoreSession.count": {
         "Value": -1,
         "Status": "locked"
+      },
+      "network.lna.enabled": {
+        "Value": true,
+        "Status": "locked"
+      },
+      "network.lna.blocking": {
+        "Value": true,
+        "Status": "locked"
       }
     }
   }

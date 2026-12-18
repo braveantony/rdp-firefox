@@ -18,6 +18,13 @@ case "$DISCONNECTED_TIMEOUT" in
   ''|*[!0-9]*) echo "[entrypoint] invalid DISCONNECTED_TIMEOUT: $DISCONNECTED_TIMEOUT" >&2; exit 1 ;;
 esac
 
+# /home and /dev/shm may be volumes the accounts share (a Kubernetes emptyDir
+# is 0777): without this, one account could rename another's home and put its
+# own in place, or delete another's shared-memory files
+chown root:root /home /dev/shm
+chmod 755 /home
+chmod 1777 /dev/shm
+
 # Login accounts: one "user:password" per line in $USERS_FILE (mounted from a
 # Secret; blank lines and # comments ignored), or a single RDP_USER/RDP_PASSWORD
 accounts=$(mktemp)
@@ -75,9 +82,13 @@ cd /
 
 rm -rf /run/xrdp/*.pid /tmp/.X*-lock /tmp/.X11-unix/X* /tmp/sess /tmp/term.*
 
-# Per-session homes live under /tmp/sess (see startwm.sh); every account may
-# create its own entries, the sticky bit keeps them from touching others'
-install -d -m 1777 /tmp/sess
+# Session directories (see startwm.sh) live in /tmp/sess/<uid>, one directory
+# per account that only that account can enter; no account can write
+# /tmp/sess itself, so none can create another's directory before it
+mkdir -m 755 /tmp/sess
+for user in "$@"; do
+  install -d -m 700 -o "$user" -g "$user" "/tmp/sess/$(id -u "$user")"
+done
 case "$MAX_SESSIONS" in
   ''|*[!0-9]*) echo "[entrypoint] invalid MAX_SESSIONS: $MAX_SESSIONS" >&2; exit 1 ;;
 esac
@@ -102,6 +113,8 @@ xrdp --nodaemon &
 # Web terminals: loopback only, one process per browser tab; each is a
 # bookmark on Firefox's toolbar (Bookmarks in distribution/policies.json).
 # -O rejects WebSocket connections from other origins (web pages in Firefox).
+# A page whose own name moves to 127.0.0.1 (DNS rebinding) passes -O; Firefox
+# blocks it instead (network.lna.blocking in policies.json).
 TTYD_OPTS=(-W -O -i lo -t scrollback=10000)
 SSH_LOOK=(-t fontWeight=bold -t fontSize=20 -t 'theme={"foreground":"#ffffff","background":"#000000"}')
 if [ $# -eq 1 ]; then

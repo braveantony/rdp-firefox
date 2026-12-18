@@ -41,6 +41,8 @@ COPY rootfs-share/ /usr/share/firefox-rdp/share/
 # sesman.ini: socket group matches runtime_group; every connection gets its own
 #             session (Policy=Separate, so concurrent users never share a desktop);
 #             sessions cannot be rejoined, so kill them 2 minutes after a disconnect
+# Firefox must know network.lna.blocking: policies.json turns it on so that web
+#             pages cannot reach the loopback web terminals (DNS rebinding)
 RUN sed -i '/^\[Xvnc\]/,$d' /etc/xrdp/xrdp.ini \
  && sed -i -e 's/^#runtime_user=xrdp/runtime_user=xrdp/' \
            -e 's/^#runtime_group=xrdp/runtime_group=xrdp/' \
@@ -52,7 +54,9 @@ RUN sed -i '/^\[Xvnc\]/,$d' /etc/xrdp/xrdp.ini \
            -e 's/^DisconnectedTimeLimit=0/DisconnectedTimeLimit=120/' \
            -e 's/^Policy=Default/Policy=Separate/' /etc/xrdp/sesman.ini \
  && chmod +x /etc/xrdp/startwm.sh /opt/desktop/*.sh /usr/bin/myssh /usr/bin/sshlkh \
- && chmod 644 /etc/ssh/ssh_config.d/tkadm.conf
+ && chmod 644 /etc/ssh/ssh_config.d/tkadm.conf \
+ && { grep -q network.lna.blocking /usr/lib/firefox/libxul.so \
+      || { echo "this Firefox has no network.lna.blocking (policies.json relies on it)" >&2; exit 1; }; }
 
 # SESSION_SHARE=1 builds the :<version>-share tag. Each session is then shared
 # over VNC on 127.0.0.1:59<display> (x0vncserver) with a control PIN and a
