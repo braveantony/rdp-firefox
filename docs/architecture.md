@@ -27,13 +27,14 @@ xrdp、xrdp-sesman 或任一個 ttyd 結束時，container 就會停止，由 Ku
 | ② | **Xorg session × N** | 每次以 Xorg 登入就開一個 session（一個獨立的桌面，有自己的 Xorg 畫面伺服器），同一帳號登入兩次也是兩個桌面；join 分享連線則加入既有桌面，不另開 session。上限為 `MAX_SESSIONS`（預設 4）。桌面裡跑 openbox（視窗管理程式）、fcitx5 新酷音（注音輸入）與**全螢幕 Firefox**。斷線後無法接回，桌面連同分頁、下載的檔案會在 2 分鐘後清除 |
 | ③ | **x0vncserver × N** `127.0.0.1:59xx` | 用 VNC（另一種遠端桌面協定）把桌面分享出去（`-share` 版）。每個桌面各一個，埠號是 59 加上桌面編號，例如桌面 10 用 5910。其他人在登入畫面選 `join<編號>`（編號就是分享者畫面上顯示的桌面編號）：輸入操作 PIN 可共同操作，輸入唯讀 PIN 只能觀看 |
 | ④ | **ttyd** `:2222` | Web 終端機（bash）。只設定一個帳號時直接進入該帳號，家目錄是暫時的，關掉分頁就刪除；設定多個帳號時先要求登入，使用該帳號的家目錄，關掉分頁後檔案還在，Pod 重建才清空 |
-| ⑤ | **ttyd** `:2210`、`:2211`、`:2212` | Web 終端機，分別 SSH 到 `tkcdc.taroko:22`、`tkadm.taroko:22100`、`lkhadm.lkh:22101`。以沒有密碼的 `webterm` 帳號執行，先詢問要用目標上的哪個帳號 |
+| ⑤ | **ttyd** `:2211`、`:2212` | Web 終端機，分別 SSH 到 `tkadm.taroko:22100`、`lkhadm.lkh:22101`；設定 `TKCDC_TERMINAL=1` 時另有 `:2210`，SSH 到 `tkcdc.taroko:22`。以沒有密碼的 `webterm` 帳號執行，先詢問要用目標上的哪個帳號 |
 
 ## 其他連線
 
 - **綠線（HTTP／SSH）**
-  - Firefox 書籤列的四個書籤（`distribution/policies.json` 的 `Bookmarks`）各開一個終端機；開啟 `http://localhost:2222` 連到 ④，`http://localhost:2210`～`2212` 連到 ⑤。
+  - Firefox 書籤列的三個書籤（`distribution/policies.json` 的 `Bookmarks`）各開一個終端機；開啟 `http://localhost:2222` 連到 ④，`http://localhost:2211`、`2212` 連到 ⑤。設定 `TKCDC_TERMINAL=1` 時，`entrypoint.sh` 會在最前面加上 tkcdc（`http://localhost:2210`）。
   - ttyd 只監聽 loopback（127.0.0.1，只有 Pod 裡面連得到），Pod 以外都連不到；`-O` 會檢查連向 ttyd 的 WebSocket（Web 終端機用來即時收發資料的連線）來源，拒絕來自其他網站網頁的連線。
+  - `-O` 只比對來源和網址的主機名稱是否相同。惡意網頁可以把自己的網域名稱改指到 127.0.0.1（DNS rebinding），讓兩者相同而通過檢查。因此 `policies.json` 鎖定開啟 Firefox 的 Local Network Access 封鎖（`network.lna.blocking`）：外部網站的網頁連到內網位址，或不是來自本機的網頁連到 loopback 時，Firefox 直接擋下。
   - `:2211` 以 SSH 連到 namespace `taroko` 的**叢集管理 Pod tkadm**（`tkadm.taroko:22100`），在那裡用 kubectl 管理叢集。tkcdc、tkadm、lkhadm 都需另外部署，本 repo 不提供。
   - 映像檔內建 `/etc/ssh/ssh_config.d/tkadm.conf`，在終端機裡執行 `myssh tkadm` 不指定埠號時，也會使用 22100 埠。
 - **紫線（PIN 分享）**：① 收到 join 連線後轉給 ③，③ 驗證 PIN，再把 ② 的畫面傳給加入者。
@@ -44,7 +45,9 @@ xrdp、xrdp-sesman 或任一個 ttyd 結束時，container 就會停止，由 Ku
 ## 安全邊界
 
 - 叢集外只有 NodePort `30389`（RDP）一個入口。
-- ttyd（2210、2211、2212、2222）與 VNC（59xx）都只監聽 Pod 內的 loopback。
+- ttyd（2211、2212、2222，以及設定 `TKCDC_TERMINAL=1` 時的 2210）與 VNC（59xx）都只監聽 Pod 內的 loopback。
+- 每個桌面的暫存目錄（家目錄、分享 PIN、Firefox 設定檔）放在 `/tmp/sess/<UID>/<桌面編號>`。`/tmp/sess/<UID>` 由 `entrypoint.sh` 建立，只有該帳號能進入，其他帳號無法預先建立或讀取。
+- `entrypoint.sh` 把 `/home` 設成 root 擁有、權限 755，把 `/dev/shm` 設成 1777（sticky），即使掛載的是人人可寫的 emptyDir，帳號之間也不能改名或刪除彼此的檔案。
 - 接收 RDP 連線的 xrdp 以無權限的 `xrdp` 帳號執行；xrdp-sesman 需要驗證帳號、切換成登入者，仍以 root 執行；Xorg、Firefox 以登入者的身分執行。
 - tkadm 的 kubeconfig 留在叢集內，不必流出到用戶端。
 

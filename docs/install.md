@@ -11,7 +11,7 @@
 - 節點能連到 `ghcr.io` 下載映像檔（約 1 GB）；無法上網的叢集請改用私有 registry（存放映像檔的伺服器，需先把映像檔推進去，見[更換映像檔](#更換映像檔)）
 - 資源：Pod 需求 1 CPU／2 GiB，上限 4 CPU／4 GiB
 - NodePort `30389` 未被占用，且用戶端連得到節點的 TCP 30389 埠（防火牆要放行）
-- SSH 終端機連到 `tkcdc.taroko:22`（`localhost:2210`）、叢集管理 Pod `tkadm.taroko:22100`（`localhost:2211`，裡面已備好 kubectl 與 kubeconfig）和 `lkhadm.lkh:22101`（`localhost:2212`）。這些主機需另外部署，本 repo 不提供；沒有時對應的終端機無法連線
+- SSH 終端機連到叢集管理 Pod `tkadm.taroko:22100`（`localhost:2211`，裡面已備好 kubectl 與 kubeconfig）和 `lkhadm.lkh:22101`（`localhost:2212`）；設定 `TKCDC_TERMINAL=1` 時另有 `tkcdc.taroko:22`（`localhost:2210`）。這些主機需另外部署，本 repo 不提供；沒有時對應的終端機無法連線
 
 ### 遠端桌面用戶端
 
@@ -55,7 +55,7 @@ bob:Bob-pw
 
 - 帳號規則：小寫英文字母或 `_` 開頭，可用小寫英數字、`_`、`-`，最長 32 字元，不可為 `root`、`xrdp`、`webterm`；密碼不可空白，可以包含冒號。不符規則時 Pod 會啟動失敗，原因可用 `kubectl -n taroko logs deploy/rdp-firefox` 查看。
 - 修改 `users.txt` 後再 `kubectl apply -k manifests/multi-user` 即可：Secret 名稱帶內容雜湊（`firefox-rdp-users-<雜湊>`），名單有變就會自動重建 Pod。所有桌面都在同一個 Pod 裡，重建時所有使用中的連線都會中斷。
-- 每個帳號各有自己的桌面與家目錄；設定多個帳號時，`localhost:2222` 會先要求登入。SSH 終端機（`localhost:2210`～`2212`）不論幾個帳號，都會先詢問 SSH 目標上的帳號。
+- 每個帳號各有自己的桌面與家目錄；設定多個帳號時，`localhost:2222` 會先要求登入。SSH 終端機（`localhost:2211`、`2212`）不論幾個帳號，都會先詢問 SSH 目標上的帳號。
 - 已用快速開始安裝過也沒關係，直接 apply 即會改用新的名單；之後不要再執行 `install.sh`，否則帳號會還原成只有 k8suser/k8suser 一組。
 - `users.txt` 含明文密碼，請勿提交到公開的 repo；可改用 SOPS、Sealed Secrets 等工具管理。
 

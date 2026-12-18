@@ -11,7 +11,7 @@ rdp-firefox 讓你用 Windows 內建的遠端桌面（RDP）登入 Kubernetes �
 
 - **桌面就在叢集裡**：登入後直接存取叢集內的服務，只需要開放一個 NodePort（Kubernetes 在每個節點上開放的固定埠號）`30389`，不用另外安裝負載平衡器（例如 MetalLB、kube-vip）。
   - **Web**：Firefox 以 `http://<service>.<namespace>` 開啟叢集內的 Web 應用，例如 `http://grafana.monitoring`。namespace 是叢集裡用來分隔資源的空間。
-  - **CLI**：Firefox 的書籤列有四個書籤，各開一個 Web 終端機：`localhost:2210`、`2211`、`2212` 分別以 SSH 連到 tkcdc、tkadm（叢集內的管理 Pod，用來執行 kubectl）、lkhadm，`localhost:2222` 是本機 bash。kubeconfig 不必離開叢集。
+  - **CLI**：Firefox 的書籤列有三個書籤，各開一個 Web 終端機：`localhost:2211`、`2212` 分別以 SSH 連到 tkadm（叢集內的管理 Pod，用來執行 kubectl）、lkhadm，`localhost:2222` 是本機 bash。kubeconfig 不必離開叢集。
 - **Windows 不必安裝用戶端**：用內建的「遠端桌面連線」就能登入；macOS 用 Windows App。
 - **一行指令部署到 Kubernetes**：兩種模式都只要一行指令，不需要叢集提供儲存空間（PersistentVolume、StorageClass）。
 - **一個桌面、三個工具**（工作區模式）：Firefox、VSCodium、JupyterLab 共用一次登入，不必分別連三個遠端桌面；斷線 8 小時內重新連線，會接回原本的桌面。
@@ -84,6 +84,7 @@ kiosk 模式（登入後只有全螢幕的 Firefox）仍可使用，安裝步驟
 | `MAX_SESSIONS` | `4` | 可同時存在的桌面數上限；加入別人桌面的連線不占名額。只能分享編號 10～19 的桌面，設超過 10 時，多出來的桌面無法分享 |
 | `RDP_MODE` | `kiosk` | `kiosk`：登入後是全螢幕的 Firefox；`workspace`：[工作區模式](docs/workspace-mode.md) |
 | `DISCONNECTED_TIMEOUT` | `28800` | 只在工作區模式有效：斷線後桌面保留的秒數 |
+| `TKCDC_TERMINAL` | `0` | 設成 `1` 時，多開 tkcdc 的 Web 終端機（`localhost:2210`）並在書籤列加上它的書籤 |
 
 在 Kubernetes 上怎麼改帳號和映像檔，kiosk 模式見 [docs/install.md](docs/install.md)，工作區模式見 [docs/workspace-mode.md](docs/workspace-mode.md)。各版本映像檔的差異見 [docs/versions.md](docs/versions.md)。
 
@@ -95,20 +96,19 @@ kiosk 模式（登入後只有全螢幕的 Firefox）仍可使用，安裝步驟
 
 **連線。** 使用者以 RDP 連到任一節點的 NodePort `30389`，Service 把連線轉到 Pod 的 3389 埠，由 Pod 裡的 xrdp（Linux 上的 RDP 伺服器）接手。帳號密碼通過驗證後，xrdp-sesman 啟動桌面：kiosk 模式每條連線一個，工作區模式每個帳號一個。桌面裡的程式都在叢集內執行，所以能直接連到叢集內的服務。
 
-**工作區模式。** 一個 Pod 裡最多三個 container，各用自己的映像檔：`desktop`（rdp-firefox）負責 xrdp、Firefox、桌面、首頁卡片與底部的 Dock，`vscode`（rdp-vscode）執行 VSCodium，`jupyter`（rdp-jupyter）執行 JupyterLab。按下 VSCodium 或 JupyterLab 的卡片、Dock 圖示（或它的快捷鍵）時，桌面透過 unix socket（同一台機器上的程式互相通訊用的檔案）通知對應的 container，由它以登入者的身分啟動程式，視窗直接畫在桌面上。沒有部署的 container 在 Dock 裡不會有圖示。Firefox 則是 `desktop` 自己開的視窗，按卡片才開，開啟時只有一個空白分頁，書籤列有四個 Web 終端機的書籤。斷線後桌面和裡面的工具會保留 8 小時，重新連線就接回原本的桌面。
+**工作區模式。** 一個 Pod 裡最多三個 container，各用自己的映像檔：`desktop`（rdp-firefox）負責 xrdp、Firefox、桌面、首頁卡片與底部的 Dock，`vscode`（rdp-vscode）執行 VSCodium，`jupyter`（rdp-jupyter）執行 JupyterLab。按下 VSCodium 或 JupyterLab 的卡片、Dock 圖示（或它的快捷鍵）時，桌面透過 unix socket（同一台機器上的程式互相通訊用的檔案）通知對應的 container，由它以登入者的身分啟動程式，視窗直接畫在桌面上。沒有部署的 container 在 Dock 裡不會有圖示。Firefox 則是 `desktop` 自己開的視窗，按卡片才開，開啟時只有一個空白分頁，書籤列有三個 Web 終端機的書籤。斷線後桌面和裡面的工具會保留 8 小時，重新連線就接回原本的桌面。
 
-**kiosk 模式。** Pod 只有 `desktop` 一個 container。每條連線登入後，都會拿到一個全新的桌面和全螢幕的 Firefox；斷線 2 分鐘後桌面就關閉。Web 終端機（`localhost:2210`～`2212`、`localhost:2222`）和分享桌面用的連線都只在 Pod 內部開放，從叢集外連不到。
+**kiosk 模式。** Pod 只有 `desktop` 一個 container。每條連線登入後，都會拿到一個全新的桌面和全螢幕的 Firefox；斷線 2 分鐘後桌面就關閉。Web 終端機（`localhost:2211`、`2212`、`2222`）和分享桌面用的連線都只在 Pod 內部開放，從叢集外連不到。
 
-**Web 終端機。** 兩種模式都有。Firefox 開啟時只有一個空白分頁，上方書籤列一直顯示四個書籤，按一下才開啟對應的終端機（書籤寫在 `/usr/lib/firefox/distribution/policies.json` 的 `Bookmarks`）：
+**Web 終端機。** 兩種模式都有。Firefox 開啟時只有一個空白分頁，上方書籤列一直顯示三個書籤，按一下才開啟對應的終端機（書籤寫在 `/usr/lib/firefox/distribution/policies.json` 的 `Bookmarks`）：
 
 | 書籤 | 網址 | 內容 |
 | --- | --- | --- |
-| tkcdc | `localhost:2210` | `myssh tkcdc.taroko 22` |
 | tkadm | `localhost:2211` | `myssh tkadm.taroko 22100` |
 | lkhadm | `localhost:2212` | `sshlkh lkhadm.lkh 22101` |
 | local-bash | `localhost:2222` | bash。只有一個帳號時直接以該帳號進入；有多個帳號時先出現 `login:` |
 
-SSH 終端機會先問「請輸入登入帳號 (Username):」，帳號只接受英數字、`_`、`.`、`-`。kubeconfig 留在 tkadm 裡，不必帶到用戶端。
+SSH 終端機會先問「請輸入登入帳號 (Username):」，帳號只接受英數字、`_`、`.`、`-`。kubeconfig 留在 tkadm 裡，不必帶到用戶端。設定 `TKCDC_TERMINAL=1` 時，書籤列最前面會多一個 tkcdc（`localhost:2210`，`myssh tkcdc.taroko 22`）。
 
 工作區模式的細節見 [docs/workspace-mode.md](docs/workspace-mode.md)。kiosk 模式的架構圖、各個 process（執行中的程式）的職責與安全邊界，見 [docs/architecture.md](docs/architecture.md)。
 
@@ -127,6 +127,7 @@ SSH 終端機會先問「請輸入登入帳號 (Username):」，帳號只接受�
 - **工作區模式不能分享桌面。** 登入畫面的 Session 選單仍會列出 `join10`～`join19`，但選了會連線失敗。
 - **工作區模式的帳號之間只有檔案權限的隔離。** 其他帳號讀不到你的家目錄，但任何帳號都能開啟全部的工具，沒有依帳號限制的功能。
 - **加入別人的桌面時，畫面大小固定與分享者相同。** 視窗無法放大到全螢幕；需要時在遠端桌面連線的標題列按右鍵，勾選「智慧型調整大小」（Smart sizing），畫面就會跟著視窗縮放。
+- **外部網站上連到叢集內網址的連結，按了沒有反應。** Firefox 開啟了 Local Network Access 封鎖：外部網站的網頁不能連到內網位址或 `localhost`，以免惡意網頁透過 DNS rebinding 連進 Pod 裡的 Web 終端機。請把網址複製到網址列，或用書籤開啟；在網址列輸入的網址、叢集內網頁之間的連結都不受影響。
 - **SSH 終端機的主機要另外部署。** tkcdc、tkadm、lkhadm 都不在本 repo；連不到時對應的終端機會顯示連線失敗，VSCodium 也連不到 tkadm。其他功能照常可用。主機與埠號寫在 `entrypoint.sh`，要換主機得重建映像檔。
 - **映像檔只提供 `linux/amd64`。**
 

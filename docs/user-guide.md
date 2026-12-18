@@ -39,20 +39,20 @@
 - 解析度跟著你的遠端桌面視窗大小。
 - **輸入中文**：桌面內建新酷音（注音）輸入法。你電腦上的輸入法請保持英文，在遠端桌面裡**單獨按一下左 `Shift`**（或 `Ctrl+Space`）切換到注音，再按一次切回英文。按住 `Shift` 打大寫字母不會切換。你電腦上的中文輸入法打出的字傳不進遠端桌面。
 - **貼上**：在你的電腦複製後，到 Firefox 按 `Ctrl+V`（Mac 用 `Cmd+V`）貼上，中文也可以。
-- **開啟叢集內的服務**：在網址列輸入 `http://<service>.<namespace>`（Service 名稱加上所在的 namespace，以半形句點 `.` 分隔，例如 `http://grafana.monitoring`），不必另外把該服務開放到叢集外。服務的埠號不是 80 時，在網址後加上 `:<埠號>`，例如 `http://grafana.monitoring:3000`；埠號就是 Service 的 port，可用 `kubectl get svc -n <namespace>` 查看。
+- **開啟叢集內的服務**：在網址列輸入 `http://<service>.<namespace>`（Service 名稱加上所在的 namespace，以半形句點 `.` 分隔，例如 `http://grafana.monitoring`），不必另外把該服務開放到叢集外。服務的埠號不是 80 時，在網址後加上 `:<埠號>`，例如 `http://grafana.monitoring:3000`；埠號就是 Service 的 port，可用 `kubectl get svc -n <namespace>` 查看。外部網站上指向叢集內網址的連結，按了不會有反應，因為 Firefox 不讓外部網頁連到內網；請把網址複製到網址列開啟。
 - **下載檔案**：會跳出視窗讓你選儲存位置。檔案存在這個連線專用的暫存目錄，**連線結束後會被刪除**，請在連線期間處理完畢。
 
 ## 3. Web 終端機
 
-Firefox 開啟時只有一個空白分頁。網址列下方的書籤列有四個書籤，按一下就開啟對應的終端機，也可以直接在網址列輸入網址：
+Firefox 開啟時只有一個空白分頁。網址列下方的書籤列有三個書籤，按一下就開啟對應的終端機，也可以直接在網址列輸入網址：
 
 | 書籤 | 網址 | 內容 |
 | --- | --- | --- |
-| tkcdc | `http://localhost:2210` | SSH 到 `tkcdc.taroko`（22 埠） |
 | tkadm | `http://localhost:2211` | SSH 到 `tkadm.taroko`（22100 埠） |
 | lkhadm | `http://localhost:2212` | SSH 到 `lkhadm.lkh`（22101 埠） |
 | local-bash | `http://localhost:2222` | bash 終端機。只有一個帳號時直接以該帳號進入；有多個帳號時先出現 `login:`，輸入自己的帳號密碼 |
 
+- 管理者設定 `TKCDC_TERMINAL=1` 時，書籤列最前面會多一個 tkcdc（`http://localhost:2210`，SSH 到 `tkcdc.taroko` 的 22 埠）。
 - SSH 終端機會先問「請輸入登入帳號 (Username):」，輸入你在那台主機上的帳號。帳號只能用英數字、`_`、`.`、`-`。
 - 在 bash 終端機裡也能自己連：`myssh <主機> [埠號]`，例如 `myssh tkadm.taroko 22100`；`sshlkh` 和 `myssh` 相同。
 - 每開一個分頁就是一個獨立的終端機，有自己的暫存家目錄，關掉分頁就刪除。例外是有多個帳號時的 `localhost:2222`：它用的是該帳號的家目錄，同一帳號開的多個分頁共用，關掉分頁後檔案還在，Pod 重建才清空。
