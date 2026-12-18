@@ -16,7 +16,7 @@
 <rect x="548" y="252" width="128" height="40" fill="#f0f0f1" stroke="#696c77" stroke-width="1.5"/>
 <text x="612.0" y="278.1" font-size="18" text-anchor="middle" fill="#383a42">xrdp-sesman</text>
 <rect x="712" y="252" width="116" height="40" fill="#f0f0f1" stroke="#696c77" stroke-width="1.5"/>
-<text x="770.0" y="278.1" font-size="18" text-anchor="middle" fill="#383a42">ttyd ×4</text>
+<text x="770.0" y="278.1" font-size="18" text-anchor="middle" fill="#383a42">ttyd ×3</text>
 <rect x="90" y="312" width="700" height="184" fill="#ffffff" stroke="#696c77" stroke-width="1.5" rx="12"/>
 <text x="106" y="352" font-size="18" font-weight="700" fill="#232324">桌面 session</text>
 <rect x="250" y="326" width="100" height="40" fill="#f0f0f1" stroke="#696c77" stroke-width="1.5"/>
@@ -59,9 +59,9 @@
 <rect x="590" y="750" width="310" height="196" fill="none" stroke="#696c77" stroke-width="1.5"/>
 <text x="756" y="780" font-size="19" font-weight="700" fill="#232324">SSH 主機</text>
 <rect x="610" y="820" width="270" height="110" fill="#f0f0f1" stroke="#696c77" stroke-width="1.5"/>
-<text x="745.0" y="859.4" font-size="16" text-anchor="middle" fill="#383a42">tkcdc.taroko:22</text>
-<text x="745.0" y="880.4" font-size="16" text-anchor="middle" fill="#383a42">tkadm.taroko:22100</text>
-<text x="745.0" y="901.4" font-size="16" text-anchor="middle" fill="#383a42">lkhadm.lkh:22101</text>
+<text x="745.0" y="859.4" font-size="16" text-anchor="middle" fill="#383a42">tkadm.taroko:22100</text>
+<text x="745.0" y="880.4" font-size="16" text-anchor="middle" fill="#383a42">lkhadm.lkh:22101</text>
+<text x="745.0" y="901.4" font-size="16" text-anchor="middle" fill="#383a42">tkcdc.taroko:22（選配）</text>
 <path d="M 438,90 L 438.0,113.0" fill="none" stroke="#a626a4" stroke-width="3" stroke-dasharray="8 6"/>
 <polygon points="438,126 431.5,113.0 444.5,113.0" fill="#a626a4"/>
 <path d="M 438,166 L 438.0,239.0" fill="none" stroke="#a626a4" stroke-width="3" stroke-dasharray="8 6"/>
@@ -141,12 +141,12 @@
 <circle cx="964" cy="419" r="14" fill="#ffffff" stroke="#3f8f3e" stroke-width="2.5"/>
 <text x="964" y="424.5" font-size="16" font-weight="700" text-anchor="middle" fill="#3f8f3e">4</text>
 <text x="990" y="411" font-size="17" font-weight="700" fill="#232324">Firefox 與 Web 終端機</text>
-<text x="990" y="438" font-size="16" fill="#50525c">一個空白分頁，書籤列四個書籤接到 ttyd</text>
+<text x="990" y="438" font-size="16" fill="#50525c">一個空白分頁，書籤列三個書籤接到 ttyd</text>
 <path d="M 952,460 L 1398,460" stroke="#e2e2e5" stroke-width="1"/>
 <circle cx="964" cy="500" r="14" fill="#ffffff" stroke="#3f8f3e" stroke-width="2.5"/>
 <text x="964" y="505.5" font-size="16" font-weight="700" text-anchor="middle" fill="#3f8f3e">5</text>
 <text x="990" y="492" font-size="17" font-weight="700" fill="#232324">終端機 SSH 到主機</text>
-<text x="990" y="519" font-size="16" fill="#50525c">tkcdc、tkadm、lkhadm；local-bash 在 Pod 內</text>
+<text x="990" y="519" font-size="16" fill="#50525c">tkadm、lkhadm；local-bash 在 Pod 內；tkcdc 選配</text>
 <path d="M 952,541 L 1398,541" stroke="#e2e2e5" stroke-width="1"/>
 <circle cx="964" cy="581" r="14" fill="#ffffff" stroke="#3f8f3e" stroke-width="2.5"/>
 <text x="964" y="586.5" font-size="16" font-weight="700" text-anchor="middle" fill="#3f8f3e">6</text>

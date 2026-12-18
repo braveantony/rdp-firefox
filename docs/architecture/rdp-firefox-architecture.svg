@@ -244,7 +244,7 @@
 <text x="1162" y="919" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="22" fill="#596e85">openbox · fcitx5 新酷音</text>
 <rect x="1170" y="960" width="580" height="120" fill="#fff7ed" stroke="#dba46c"/>
 <rect x="1184" y="972" width="552" height="28" fill="#ffffff" stroke="#e1c9af"/>
-<text x="1196" y="993" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="18" fill="#7b6a59">書籤列：tkcdc · tkadm · lkhadm · local-bash</text>
+<text x="1196" y="993" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="18" fill="#7b6a59">書籤列：tkadm · lkhadm · local-bash</text>
 <text x="1650" y="993" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="18" fill="#607586">process</text>
 <text x="1195" y="1038" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="34" fill="#824617">Firefox 瀏覽器（全螢幕）</text>
 <text x="1195" y="1067" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="22" fill="#7b6a59">使用者操作的畫面</text>
@@ -258,11 +258,14 @@
 <text x="540" y="1273" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="25" fill="#435b70">local-bash 終端機（多帳號時先登入）</text>
 <rect x="1140" y="1170" width="640" height="130" fill="#edf8f8" stroke="#ced9e5"/>
 <text x="1690" y="1193" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="18" fill="#607586">process</text>
-<text x="1160" y="1229" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="30" fill="#20334b">⑤ ttyd :2210～2212</text>
-<text x="1160" y="1273" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="25" fill="#435b70">SSH 終端機 → tkcdc、tkadm、lkhadm</text>
+<text x="1160" y="1229" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="30" fill="#20334b">⑤ ttyd :2211、:2212</text>
+<text x="1160" y="1273" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="25" fill="#435b70">SSH 終端機 → tkadm、lkhadm</text>
 <rect x="1020" y="1470" width="760" height="100" fill="#edf8f8" stroke="#ced9e5"/>
-<text x="1042" y="1510" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="30" fill="#20334b">tkcdc、tkadm、lkhadm</text>
-<text x="1042" y="1550" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="27" fill="#20334b">tkcdc.taroko:22 · tkadm.taroko:22100 · lkhadm.lkh:22101</text>
+<text x="1042" y="1510" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="30" fill="#20334b">tkadm、lkhadm</text>
+<text x="1042" y="1550" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="27" fill="#20334b">tkadm.taroko:22100 · lkhadm.lkh:22101</text>
+<text x="470" y="1500" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="22" fill="#298b88">選配：設定 TKCDC_TERMINAL=1 時</text>
+<text x="470" y="1532" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="22" fill="#298b88">⑤ 多開 :2210 → tkcdc.taroko:22</text>
+<text x="470" y="1564" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="22" fill="#298b88">書籤列最前面多一個 tkcdc</text>
 <polyline points="360,275 470,275" fill="none" stroke="#3375b9" stroke-width="5"/>
 <polyline points="458,282 470,275" fill="none" stroke="#3375b9" stroke-width="5"/>
 <polyline points="458,268 470,275" fill="none" stroke="#3375b9" stroke-width="5"/>
@@ -296,7 +299,7 @@
 <polyline points="1500,1080 1500,1170" fill="none" stroke="#298b88" stroke-width="3"/>
 <polyline points="1493,1158 1500,1170" fill="none" stroke="#298b88" stroke-width="3"/>
 <polyline points="1507,1158 1500,1170" fill="none" stroke="#298b88" stroke-width="3"/>
-<text x="1515" y="1145" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="21" fill="#298b88">http://localhost:2210～2212</text>
+<text x="1515" y="1145" font-family="WenQuanYi Zen Hei, Noto Sans CJK TC, sans-serif" font-size="21" fill="#298b88">http://localhost:2211、2212</text>
 <polyline points="1540,1300 1540,1470" fill="none" stroke="#298b88" stroke-width="3"/>
 <polyline points="1533,1458 1540,1470" fill="none" stroke="#298b88" stroke-width="3"/>
 <polyline points="1547,1458 1540,1470" fill="none" stroke="#298b88" stroke-width="3"/>
