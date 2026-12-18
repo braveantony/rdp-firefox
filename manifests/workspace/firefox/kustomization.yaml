@@ -3,9 +3,9 @@
 # it; your own kustomization.yaml can do the same by URL, without cloning:
 #
 #   resources:
-#   - https://github.com/braveantony/rdp-firefox//manifests/workspace/firefox?ref=v3.9-share
+#   - https://github.com/braveantony/rdp-firefox//manifests/workspace/firefox?ref=v3.10-share
 #   components:
-#   - https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/vscode?ref=v3.9-share
+#   - https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/vscode?ref=v3.10-share
 #
 # See docs/workspace-mode.md. The namespace must exist; it is shared with
 # other workloads, so it is not part of these manifests.
@@ -23,4 +23,4 @@ secretGenerator:
   - users=users.txt
 images:
 - name: ghcr.io/braveantony/rdp-firefox
-  newTag: 3.9-share
+  newTag: 3.10-share

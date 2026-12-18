@@ -95,7 +95,7 @@ rect(470,535,1380,795,'#ffffff','#6e98bf')
 text(1240,578,'Pod（Deployment rdp-firefox）',32)
 dashed_container(495,595,1330,720)
 text(1240,639,'container：desktop（單一 container）',27)
-text(1240,676,'ghcr.io/braveantony/rdp-firefox:3.9-share',22,'#596e85')
+text(1240,676,'ghcr.io/braveantony/rdp-firefox:3.10-share',22,'#596e85')
 rect(440,1410,1440,170,'#f8fbff','#9fb9d3')
 text(470,1455,'SSH 主機（另外部署，本 repo 不提供）',30)
 

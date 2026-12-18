@@ -99,7 +99,7 @@ def draw_circle(cx, cy, n, color):
 
 # ---------------------------------------------------------------- left diagram
 out.append(f'<rect x="0" y="0" width="{W}" height="{H}" fill="{BG}"/>')
-text(20, 30, "rdp-firefox 3.9-share 工作區模式：一個 Pod、一套 xrdp", 22, HEAD, True)
+text(20, 30, "rdp-firefox 3.10-share 工作區模式：一個 Pod、一套 xrdp", 22, HEAD, True)
 
 box("client", 328, 48, 548, 90, "RDP 用戶端（mstsc）")
 

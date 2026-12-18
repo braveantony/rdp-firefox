@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 960" width="1440" height="960" font-family="Calibri, Carlito, 'Segoe UI', Arial, 'Noto Sans CJK TC', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif">
 <rect x="0" y="0" width="1440" height="960" fill="#fafafa"/>
-<text x="20" y="30" font-size="22" font-weight="700" fill="#232324">rdp-firefox 3.9-share 工作區模式：一個 Pod、一套 xrdp</text>
+<text x="20" y="30" font-size="22" font-weight="700" fill="#232324">rdp-firefox 3.10-share 工作區模式：一個 Pod、一套 xrdp</text>
 <rect x="328" y="48" width="220" height="42" fill="#f0f0f1" stroke="#696c77" stroke-width="1.5"/>
 <text x="438.0" y="75.1" font-size="18" text-anchor="middle" fill="#383a42">RDP 用戶端（mstsc）</text>
 <rect x="20" y="112" width="880" height="624" fill="none" stroke="#696c77" stroke-width="2"/>

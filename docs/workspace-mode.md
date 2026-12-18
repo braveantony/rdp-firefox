@@ -1,6 +1,6 @@
 # 工作區模式
 
-適用映像檔：`ghcr.io/braveantony/rdp-firefox:3.9-share`。
+適用映像檔：`ghcr.io/braveantony/rdp-firefox:3.10-share`。
 
 ## 一句話
 
@@ -89,7 +89,7 @@ Firefox 開啟後只有一個空白分頁，書籤列有三個書籤，對應三
 
 ```bash
 kubectl create namespace taroko   # 已經有就跳過
-kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=v3.9-share"
+kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=v3.10-share"
 ```
 
 這會部署三個工具。只要其中幾個，或要用自己的帳號密碼時，見下一節[選擇要部署的工具](#選擇要部署的工具)：寫一個小的 `kustomization.yaml`，或執行 `install.sh` 加上 `--apps`，都不用 clone。
@@ -130,10 +130,10 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: taroko
 resources:
-- https://github.com/braveantony/rdp-firefox//manifests/workspace/firefox?ref=v3.9-share
+- https://github.com/braveantony/rdp-firefox//manifests/workspace/firefox?ref=v3.10-share
 components:
-- https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/vscode?ref=v3.9-share
-# - https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/jupyter?ref=v3.9-share
+- https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/vscode?ref=v3.10-share
+# - https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/jupyter?ref=v3.10-share
 secretGenerator:              # 自己的帳號，取代預設的 k8suser
 - name: workspace-users
   behavior: replace
@@ -154,7 +154,7 @@ kubectl apply -k my-workspace
 - `components` 列幾個就部署幾個工具。只要 Firefox 時，整個 `components` 拿掉。
 - 要用預設的 `k8suser`／`k8suser` 時，`secretGenerator` 那幾行和 `users.txt` 都可以拿掉。
 - `namespace` 決定部署到哪個 namespace。不寫也是 `taroko`；要部署到別的 namespace 時改這一行，那個 namespace 要先存在。
-- `?ref=` 指定版本，`resources` 和 `components` 的版本要一樣，例如都是 `v3.9-share`。各版本的工具映像檔版本寫在 component 裡，跟著 `ref` 一起換。
+- `?ref=` 指定版本，`resources` 和 `components` 的版本要一樣，例如都是 `v3.10-share`。各版本的工具映像檔版本寫在 component 裡，跟著 `ref` 一起換。
 - `kubectl apply -k` 會用 git 下載這些網址，執行的電腦要裝 git，也要連得到 GitHub。用 kubectl v1.37（內建 Kustomize v5.8）實測可以；`ref` 要寫 tag 或 branch 名稱，寫 commit 的短雜湊會失敗。
 - 移除：`kubectl delete -k my-workspace`。
 
@@ -164,13 +164,13 @@ kubectl apply -k my-workspace
 
 ```bash
 # 三個工具都要（不寫 --apps 就是全部）
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.9-share/install.sh | bash -s -- --mode workspace
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10-share/install.sh | bash -s -- --mode workspace
 
 # Firefox 和 VSCodium
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.9-share/install.sh | bash -s -- --mode workspace --apps vscode
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10-share/install.sh | bash -s -- --mode workspace --apps vscode
 
 # 只要 Firefox
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.9-share/install.sh | bash -s -- --mode workspace --apps none
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10-share/install.sh | bash -s -- --mode workspace --apps none
 ```
 
 - `--apps` 可以寫 `vscode`、`jupyter`、`vscode,jupyter` 或 `none`。
