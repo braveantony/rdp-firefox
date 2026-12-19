@@ -69,7 +69,7 @@ curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.1-sha
 kubectl -n taroko get pod -w
 ```
 
-用遠端桌面連線到 `<Pod 所在節點的 IP>:30389`，帳號 `k8suser`、密碼 `k8suser`。只有 Pod 所在的節點接受連線，其他節點的 30389 連不上。先用 `kubectl -n taroko get pod -o wide` 看 `NODE` 欄找出 Pod 在哪個節點，再用 `kubectl get nodes -o wide` 查這個節點的 `INTERNAL-IP`，查法見 [docs/install.md 的「指定節點與連線位址」](docs/install.md#指定節點與連線位址)。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是首頁，按卡片開啟工具：
+用遠端桌面連線到 `<Pod 所在節點的 IP>:30389`，帳號 `k8suser`、密碼 `k8suser`。只有 Pod 所在的節點接受連線，其他節點的 30389 連不上。先用 `kubectl -n taroko get pod -o wide` 看 `NODE` 欄找出 Pod 在哪個節點，再用 `kubectl get nodes -o wide` 查這個節點的 `INTERNAL-IP`，查法見 [docs/install.md 的「指定節點與連線位址」](docs/install.md#指定節點與連線位址)。用 `install.sh` 安裝時可以加 `--node-label role=desktop --traffic-policy Cluster` 這類選項，換成其他標籤或讓任一節點都能連，見 [docs/install.md 的「用 install.sh 改設定」](docs/install.md#用-installsh-改設定)。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是首頁，按卡片開啟工具：
 
 ![登入後是首頁：每個有部署的工具一張卡片](docs/images/workspace-00-home.png)
 

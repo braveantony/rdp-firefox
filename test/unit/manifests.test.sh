@@ -3,7 +3,7 @@
 # defaults: the Deployment has nodeSelector app=taroko and the Service has
 # externalTrafficPolicy: Local. No cluster needed: the kustomize entry points
 # go through `kubectl kustomize`, install.sh through a fake kubectl that
-# renders what it would apply.
+# renders what it would apply, and the install.sh options and their errors.
 #   bash test/unit/manifests.test.sh
 # Needs kubectl (for its built-in kustomize), curl and python3 with PyYAML.
 # shellcheck disable=SC1091
@@ -79,14 +79,17 @@ override "back to Cluster" '{"app": "taroko"} Cluster' '- target: {kind: Service
     - {op: replace, path: /spec/externalTrafficPolicy, value: Cluster}'
 
 say "install.sh"
-# Fake kubectl: renders `apply -k` to $work/applied.yaml with the real kustomize,
-# and answers the few queries install.sh makes
+# Fake kubectl: renders `apply -k` to $FAKE_APPLIED with the real kustomize,
+# logs which node label install.sh checks, and answers its other queries
 mkdir -p "$work/bin"
 cat > "$work/bin/kubectl" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
   version*|"get namespace "*|*"rollout status"*) ;;
-  "get nodes -l app=taroko -o name") [ -n "${FAKE_NO_LABELED_NODE:-}" ] || echo node/worker-1 ;;
+  "get nodes -l "*" -o name")
+    echo "$4" >> "$FAKE_LABEL_CHECKS"
+    [ -n "${FAKE_NO_LABELED_NODE:-}" ] || echo node/worker-1 ;;
+  "get nodes -o jsonpath="*) echo "192.0.2.11 192.0.2.12 " ;;
   "apply -k "*) "$REAL_KUBECTL" kustomize "$3" > "$FAKE_APPLIED" ;;
   *"get svc rdp-firefox"*) echo 30389 ;;
   *"get pod -l app=rdp-firefox"*) echo 192.0.2.11 ;;
@@ -94,33 +97,83 @@ case "$*" in
 esac
 EOF
 chmod +x "$work/bin/kubectl"
-export REAL_KUBECTL FAKE_APPLIED=$work/applied.yaml
+export REAL_KUBECTL FAKE_APPLIED=$work/applied.yaml FAKE_LABEL_CHECKS=$work/label-checks
 REAL_KUBECTL=$(command -v kubectl)
-install() {  # install <label> <install.sh args>...
-  local label=$1
-  shift
-  rm -f "$FAKE_APPLIED"
-  if PATH="$work/bin:$PATH" RDP_FIREFOX_RAW="file://$root" bash install.sh "$@" > "$work/log" 2>&1; then
-    expect "install.sh $label" "$want" "$FAKE_APPLIED"
+run_install() {  # run_install <install.sh args>...; output in $work/log
+  rm -f "$FAKE_APPLIED" "$FAKE_LABEL_CHECKS"
+  PATH="$work/bin:$PATH" RDP_FIREFOX_RAW="file://$root" bash install.sh "$@" > "$work/log" 2>&1
+}
+install() {  # install <label> <want> <install.sh args>...
+  local label=$1 w=$2
+  shift 2
+  if run_install "$@"; then
+    expect "install.sh $label" "$w" "$FAKE_APPLIED"
   else
     bad "install.sh $label"; tail -20 "$work/log"
   fi
 }
-install "(kiosk)"
-install "--mode workspace" --mode workspace
-install "--mode workspace --apps none" --mode workspace --apps none
-if grep -qx '    192.0.2.11:30389' "$work/log"; then
-  pass "install.sh prints only the address of the pod's node"
+log_has() {  # log_has <label> <exact line>...: every line is in $work/log
+  local l
+  for l in "${@:2}"; do
+    grep -qxF -- "$l" "$work/log" || { bad "$1: no line '$l'"; cat "$work/log"; return; }
+  done
+  pass "$1"
+}
+label_checks() {  # label_checks <label> <want>: the labels install.sh looked up, one per line
+  local got
+  got=$(cat "$FAKE_LABEL_CHECKS" 2>/dev/null)
+  if [ "$got" = "$2" ]; then pass "$1"; else bad "$1: label checks were '$got', want '$2'"; fi
+}
+
+install "(kiosk)" "$want"
+install "--mode workspace" "$want" --mode workspace
+install "--mode workspace --apps none" "$want" --mode workspace --apps none
+log_has "Local: prints only the address of the pod's node" '    192.0.2.11:30389'
+label_checks "default: checks for a node labeled app=taroko" app=taroko
+
+install "--node-label role=desktop" '{"role": "desktop"} Local' --node-label role=desktop
+label_checks "--node-label role=desktop: checks for a node with that label" role=desktop
+install "--node-label=node-role.kubernetes.io/desktop=true (prefixed key, a value YAML would read as a bool)" \
+  '{"node-role.kubernetes.io/desktop": "true"} Local' --node-label=node-role.kubernetes.io/desktop=true
+install "--mode workspace --node-label none" 'null Local' --mode workspace --node-label none
+label_checks "--node-label none: no label check" ""
+
+install "--traffic-policy Cluster" '{"app": "taroko"} Cluster' --traffic-policy Cluster
+log_has "Cluster: says any node works and lists every node" \
+  '  Connect with Windows Remote Desktop (mstsc) to any node (externalTrafficPolicy: Cluster):' \
+  '    192.0.2.11:30389' '    192.0.2.12:30389'
+install "--node-label role=desktop --traffic-policy=Cluster" '{"role": "desktop"} Cluster' \
+  --node-label role=desktop --traffic-policy=Cluster
+RDP_FIREFOX_NODEPORT=31389 install "RDP_FIREFOX_NODEPORT=31389 --traffic-policy Cluster" \
+  '{"app": "taroko"} Cluster' --traffic-policy Cluster
+if grep -q 'nodePort: 31389' "$FAKE_APPLIED"; then
+  pass "RDP_FIREFOX_NODEPORT still applies next to --traffic-policy"
 else
-  bad "install.sh connection address"; cat "$work/log"
+  bad "RDP_FIREFOX_NODEPORT=31389 is not in the rendered Service"
 fi
 
-rm -f "$FAKE_APPLIED"
-if FAKE_NO_LABELED_NODE=1 PATH="$work/bin:$PATH" RDP_FIREFOX_RAW="file://$root" bash install.sh > "$work/log" 2>&1; then
-  bad "install.sh with no node labeled app=taroko should fail"
-elif [ ! -e "$FAKE_APPLIED" ] && grep -q 'kubectl label node <node name> app=taroko' "$work/log"; then
-  pass "install.sh with no node labeled app=taroko stops before applying and says how to label one"
-else
-  bad "install.sh with no node labeled app=taroko"; cat "$work/log"
-fi
+rejected() {  # rejected <error text> <install.sh args>...: fails before applying, with the error
+  local msg=$1
+  shift
+  if run_install "$@"; then
+    bad "install.sh $* should fail"
+  elif [ ! -e "$FAKE_APPLIED" ] && grep -qF -- "$msg" "$work/log"; then
+    pass "install.sh ${*:-(no options)} is rejected: $(grep -F -- "$msg" "$work/log" | head -1)"
+  else
+    bad "install.sh $*: want '$msg' and nothing applied"; cat "$work/log"
+  fi
+}
+rejected "--node-label needs KEY=VALUE or none, not 'taroko'" --node-label taroko
+rejected "non-empty key and value, not '=taroko'" --node-label =taroko
+rejected "non-empty key and value, not 'app='" --node-label app=
+rejected "is not a valid label value" --node-label 'app=a b'
+rejected "is not a valid label key" --node-label 'a"}=x'
+rejected "--node-label needs KEY=VALUE or none" --node-label
+rejected "--traffic-policy must be Local or Cluster, not 'local'" --traffic-policy local
+rejected "--traffic-policy must be Local or Cluster, not 'NodePort'" --traffic-policy NodePort
+rejected "--traffic-policy needs Local or Cluster" --traffic-policy
+
+FAKE_NO_LABELED_NODE=1 rejected 'kubectl label node <node name> app=taroko'
+FAKE_NO_LABELED_NODE=1 rejected 'no node has the label role=desktop' --node-label role=desktop
+FAKE_NO_LABELED_NODE=1 install "--node-label none with no labeled node" 'null Local' --node-label none
 finish
