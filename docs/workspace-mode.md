@@ -78,6 +78,7 @@ Firefox 開啟後只有一個空白分頁，書籤列有三個書籤，對應三
 | --- | --- | --- |
 | 有一個節點放得下整個 Pod：三個 container 合計要求 0.8 核心、2 GiB 記憶體 | `kubectl describe nodes`，看每個節點的 `Allocatable` 和已經被要求走多少（`Allocated resources`） | Pod 停在 `Pending`，見[資源與人數](#資源與人數) |
 | 要跑 Pod 的節點貼了標籤 `app=taroko`。Pod 只會排到有這個標籤的節點 | `kubectl get nodes -l app=taroko` 列得出節點 | Pod 停在 `Pending`，`kubectl -n taroko describe pod -l app=rdp-firefox` 的 Events 出現 `didn't match Pod's node affinity/selector`。用 `kubectl label node <節點名稱> app=taroko` 貼上，見 [install.md 的「指定節點與連線位址」](install.md#指定節點與連線位址) |
+| 節點連得到 `ghcr.io`。每個 container 都是 `imagePullPolicy: Always`，Pod 每次啟動都會檢查映像檔，不只第一次 | 在節點上 `curl -s -o /dev/null -w '%{http_code}\n' https://ghcr.io/v2/` 印出 `401`（代表連得到，只是沒帶帳號） | Pod 停在 `ErrImagePull`／`ImagePullBackOff`。離線叢集改回 `IfNotPresent` 的方法見 [install.md 的「每次啟動都會檢查映像檔」](install.md#每次啟動都會檢查映像檔) |
 | namespace `taroko` 已經存在 | `kubectl get namespace taroko` | 沒有就 `kubectl create namespace taroko`；manifest 不含 Namespace，因為 `taroko` 也放著其他服務 |
 | NodePort `30389` 沒有被占用（kiosk 模式用的也是這個埠，同一個叢集只能裝其中一種）。從舊版升級時，舊版在 `web-workspace` 的 Service 也占著這個埠，要先移除舊版 | `kubectl get svc -A \| grep 30389` 沒有輸出 | `kubectl apply` 回報 `provided port is already allocated` |
 | SSH 終端機的主機已經部署：`tkadm.taroko:22100`、`lkhadm.lkh:22101`（設定 `TKCDC_TERMINAL=1` 時還有 `tkcdc.taroko:22`） | `kubectl -n taroko get pod,svc` | 桌面照常可用，但對應的終端機連不上，VSCodium 也連不到 tkadm |

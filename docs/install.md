@@ -8,7 +8,7 @@
 
 - kubectl（內建 Kustomize，一種組合 YAML 設定的工具，`kubectl apply -k` 就是用它）、curl、bash
 - kubeconfig（kubectl 連線叢集用的設定檔，通常在 `~/.kube/config`），且有權限在 namespace `taroko` 建立 Deployment、Service、Secret（`taroko` 不存在時，快速開始會建立它，需要建立 Namespace 的權限）
-- 節點能連到 `ghcr.io` 下載映像檔（約 1 GB）；無法上網的叢集請改用私有 registry（存放映像檔的伺服器，需先把映像檔推進去，見[更換映像檔](#更換映像檔)）
+- 節點能連到 `ghcr.io` 下載映像檔（約 1 GB）。每次 Pod 啟動都會連一次，不只第一次，見[每次啟動都會檢查映像檔](#每次啟動都會檢查映像檔)；無法上網的叢集請改用私有 registry（存放映像檔的伺服器，需先把映像檔推進去，見[更換映像檔](#更換映像檔)）
 - 資源：Pod 需求 1 CPU／2 GiB，上限 4 CPU／4 GiB
 - 要跑 Pod 的節點貼上標籤 `app=taroko`：`kubectl label node <節點名稱> app=taroko`。Pod 只會排到有這個標籤的節點，沒有就停在 `Pending`，見[指定節點與連線位址](#指定節點與連線位址)
 - NodePort `30389` 未被占用，且用戶端連得到 Pod 所在節點的 TCP 30389 埠（防火牆要放行）
@@ -161,12 +161,38 @@ curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.1-sha
 
 要換映像檔（例如無法上網的叢集改用私有 registry，或改用不含分享功能的 `:3.2`），在 `manifests/multi-user/kustomization.yaml` 取消 `images:` 區塊的註解，並設定 `newName`／`newTag`，再 `kubectl apply -k manifests/multi-user`。各版本的差異見 [versions.md](versions.md)。
 
+### 每次啟動都會檢查映像檔
+
+每個 container 都設了 `imagePullPolicy: Always`：Pod 每次啟動（安裝、升級、Pod 被刪掉或換節點重建）都會先問 `ghcr.io` 映像檔有沒有更新。沒更新就直接用節點上已有的，不會重新下載 1 GB；但這時節點連不到 `ghcr.io`，Pod 就會停在 `ErrImagePull`／`ImagePullBackOff`，即使節點上已經有映像檔。
+
+離線或隔離網路的叢集，先把映像檔放到每個可能跑 Pod 的節點上，再用 patch 改回 `IfNotPresent`（節點上有映像檔就不連 registry）：
+
+```yaml
+# my-rdp/kustomization.yaml
+resources:
+- ../manifests/multi-user
+patches:
+- patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: rdp-firefox
+    spec:
+      template:
+        spec:
+          containers:
+          - name: desktop
+            imagePullPolicy: IfNotPresent
+```
+
+工作區模式把 `resources` 換成 `manifests/workspace`，並在 `containers` 底下替有部署的工具各加一項，例如 `- {name: vscode, imagePullPolicy: IfNotPresent}`、`- {name: jupyter, imagePullPolicy: IfNotPresent}`。沒有部署的工具不要寫，否則會多出一個沒有映像檔的 container，Deployment 會被拒絕。install.sh 沒有對應的選項，離線叢集請用 Kustomize 部署。
+
 ## 升級
 
 - 用快速開始安裝的：再執行一次上面的 `curl … | bash`。
 - 用 Kustomize 部署的：`git pull` 取得新版後，再 `kubectl apply -k manifests/multi-user`。
 
-升級會重建 Pod（Deployment 的更新策略是 `Recreate`，舊 Pod 停掉後才會建立新 Pod），所有使用中的連線都會中斷。
+升級會重建 Pod（Deployment 的更新策略是 `Recreate`，舊 Pod 停掉後才會建立新 Pod），所有使用中的連線都會中斷。新 Pod 啟動時節點要連得到 `ghcr.io`，見[每次啟動都會檢查映像檔](#每次啟動都會檢查映像檔)。
 
 從 3.10-share 或更早的版本升級時，**先替要跑 Pod 的節點貼上標籤 `app=taroko`**（`kubectl label node <節點名稱> app=taroko`），再升級。舊 Pod 會先停掉，沒有節點符合時新 Pod 會停在 `Pending`，桌面就無法使用。升級後連線位址也只剩 Pod 所在節點的 IP，見[指定節點與連線位址](#指定節點與連線位址)。
 

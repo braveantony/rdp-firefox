@@ -24,7 +24,7 @@ spec:
       # Runs as root: xrdp-sesman needs PAM and setuid to the login accounts.
       - name: desktop
         image: ghcr.io/braveantony/rdp-firefox
-        imagePullPolicy: IfNotPresent
+        imagePullPolicy: Always
         securityContext:
           allowPrivilegeEscalation: false
         env:

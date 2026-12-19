@@ -10,6 +10,8 @@
 #
 # Needs podman, kind and kubectl. Settings (environment variables):
 #   E2E_IMAGE  image to test; default builds images/rdp-firefox (SESSION_SHARE=1) and loads it into kind
+#              (then applies the manifests with imagePullPolicy: IfNotPresent so the loaded image is used;
+#              with E2E_IMAGE set they keep the shipped Always and the image is pulled)
 #   E2E_KEEP   1 keeps the cluster afterwards (default: delete it)
 # Screenshots and client logs go to test/e2e/out/.
 set -u
@@ -132,6 +134,24 @@ kubectl label node "$cluster-worker" app=taroko || { bad "label the worker node 
 if [ -z "${E2E_IMAGE:-}" ]; then
   podman save "$image" -o "$out/image.tar" && kind load image-archive "$out/image.tar" --name "$cluster"
   rm -f "$out/image.tar"
+  # The manifests ship imagePullPolicy: Always, so kubelet would try to pull the
+  # loaded localhost/ image from a registry. Every `kubectl apply -k` here (ours
+  # and install.sh's) goes through this wrapper, which applies the rendered YAML
+  # with IfNotPresent instead; the shipped manifests stay as they are.
+  mkdir -p "$out/bin"
+  cat > "$out/bin/kubectl" <<EOF
+#!/usr/bin/env bash
+set -o pipefail
+if [ "\$1" = apply ] && [ "\$2" = -k ] && [ \$# = 3 ]; then
+  $(command -v kubectl) kustomize "\$3" \\
+    | sed 's/imagePullPolicy: Always\$/imagePullPolicy: IfNotPresent/' \\
+    | $(command -v kubectl) apply -f -
+else
+  exec $(command -v kubectl) "\$@"
+fi
+EOF
+  chmod +x "$out/bin/kubectl"
+  export PATH=$out/bin:$PATH
 fi
 
 say "1. Quick start (install.sh)"

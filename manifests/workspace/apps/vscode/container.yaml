@@ -10,7 +10,7 @@ spec:
       # Runs as root: the launcher switches to the account that asked.
       - name: vscode
         image: ghcr.io/braveantony/rdp-vscode:1.5    # tested with rdp-firefox:3.10.1-share
-        imagePullPolicy: IfNotPresent
+        imagePullPolicy: Always
         securityContext:
           allowPrivilegeEscalation: false
         env:
