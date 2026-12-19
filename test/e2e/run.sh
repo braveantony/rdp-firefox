@@ -1,8 +1,11 @@
 #!/bin/bash
 # End-to-end test on a throwaway kind cluster:
 #   1. quick start: install.sh from this checkout, log in as k8suser / k8suser
+#      Pod on the node labeled app=taroko, Service Local: only that node answers
 #   2. multi-user:  kubectl apply -k manifests/multi-user, log in as alice and bob,
 #                   and check that k8suser is no longer accepted
+#   3. install.sh --node-label none --traffic-policy Cluster, with no node labeled:
+#      the Pod still starts, every node answers on the NodePort, k8suser logs in
 # Logins go through the xrdp login screen with FreeRDP (see client/).
 #
 # Needs podman, kind and kubectl. Settings (environment variables):
@@ -62,6 +65,36 @@ xorg_users() {
     | awk '$2 ~ /Xorg$/ {print $1}' | sort | paste -sd ' '
 }
 
+# kind nodes are containers of this runtime
+runtime=podman
+command -v docker >/dev/null && runtime=docker
+
+node_ip() { kubectl get node "$1" -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}'; }
+
+# answers <from node> <to node>: a client on <from> reaches 30389 on <to>
+answers() { $runtime exec "$1" timeout 3 bash -c "exec 3<>/dev/tcp/$(node_ip "$2")/30389" 2>/dev/null; }
+
+check_service() {   # check_service <nodeSelector JSON or empty> <Local|Cluster>
+  local sel policy pod_node other
+  sel=$(kubectl -n taroko get deploy rdp-firefox -o jsonpath='{.spec.template.spec.nodeSelector}')
+  policy=$(kubectl -n taroko get svc rdp-firefox -o jsonpath='{.spec.externalTrafficPolicy}')
+  [ "$sel $policy" = "$1 $2" ] && pass "nodeSelector '${sel}', externalTrafficPolicy $policy" \
+    || bad "nodeSelector '${sel}' and $policy, want '$1' and $2"
+  pod_node=$(kubectl -n taroko get pod -l app=rdp-firefox --field-selector=status.phase=Running \
+    -o jsonpath='{.items[0].spec.nodeName}')
+  other=$cluster-control-plane
+  [ "$pod_node" != "$other" ] || other=$cluster-worker
+  answers "$other" "$pod_node" && pass "the Pod's node $pod_node answers on 30389" \
+    || bad "the Pod's node $pod_node does not answer on 30389"
+  if answers "$pod_node" "$other"; then
+    [ "$2" = Cluster ] && pass "$2: $other, which has no Pod, answers on 30389 too" \
+      || bad "$2: $other, which has no Pod, answers on 30389"
+  else
+    [ "$2" = Local ] && pass "$2: $other, which has no Pod, does not answer on 30389" \
+      || bad "$2: $other, which has no Pod, does not answer on 30389"
+  fi
+}
+
 expect_sessions() {   # expect_sessions "<sorted users>" <label>
   local got="" i
   for i in $(seq 30); do
@@ -107,6 +140,7 @@ if RDP_FIREFOX_RAW="file://$root" RDP_FIREFOX_IMAGE="$image" bash "$root/install
 else
   bad "install.sh"; exit 1
 fi
+check_service '{"app":"taroko"}' Local
 forward
 login k8suser k8suser k8suser
 expect_sessions "k8suser" "quick start: k8suser / k8suser logs in"
@@ -131,6 +165,20 @@ login alice alice ChangeMe-alice
 login bob bob ChangeMe-bob
 login old k8suser k8suser
 expect_sessions "alice bob" "multi-user: alice and bob log in, k8suser is rejected"
+podman rm -f -t 0 e2e-alice e2e-bob e2e-old >/dev/null
+
+say "3. install.sh --node-label none --traffic-policy Cluster"
+kubectl label node "$cluster-worker" app-   # with a nodeSelector left over, the Pod would stay Pending
+if RDP_FIREFOX_RAW="file://$root" RDP_FIREFOX_IMAGE="$image" bash "$root/install.sh" \
+     --node-label none --traffic-policy Cluster; then
+  pass "install.sh --node-label none --traffic-policy Cluster"
+else
+  bad "install.sh --node-label none --traffic-policy Cluster"; exit 1
+fi
+check_service "" Cluster
+forward
+login k8suser k8suser k8suser
+expect_sessions "k8suser" "--node-label none --traffic-policy Cluster: k8suser logs in"
 
 echo
 if [ $fail = 0 ]; then echo "ALL PASSED"; else echo "SOME CHECKS FAILED (see $out)"; fi

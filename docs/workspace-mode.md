@@ -105,7 +105,7 @@ nano manifests/workspace/users.txt      # 一行一個「帳號:密碼」
 kubectl apply -k manifests/workspace
 ```
 
-連線位址是 Pod 所在節點的 IP 加上 NodePort（Kubernetes 在節點上開放的固定埠號）`30389`。Service 設了 `externalTrafficPolicy: Local`，只有 Pod 所在的節點接受連線，xrdp 也因此看得到用戶端的真實 IP。用 `kubectl -n taroko get pod -o wide` 看 `NODE` 欄找出 Pod 在哪個節點，再用 `kubectl get nodes -o wide` 查這個節點的 `INTERNAL-IP`。要改用其他標籤、拿掉 nodeSelector 或改回 `Cluster`，見 [install.md 的「改用其他設定」](install.md#改用其他設定)。Pod 要先變成 `3/3 Running`（只部署一個工具時是 `2/2`），用 `kubectl -n taroko get pod` 查。
+連線位址是 Pod 所在節點的 IP 加上 NodePort（Kubernetes 在節點上開放的固定埠號）`30389`。Service 設了 `externalTrafficPolicy: Local`，只有 Pod 所在的節點接受連線，xrdp 也因此看得到用戶端的真實 IP。用 `kubectl -n taroko get pod -o wide` 看 `NODE` 欄找出 Pod 在哪個節點，再用 `kubectl get nodes -o wide` 查這個節點的 `INTERNAL-IP`。要改用其他標籤、拿掉 nodeSelector 或改回 `Cluster`，用 kustomize 部署的見 [install.md 的「改用其他設定」](install.md#改用其他設定)，用 install.sh 的見[「用 install.sh 改設定」](install.md#用-installsh-改設定)。Pod 要先變成 `3/3 Running`（只部署一個工具時是 `2/2`），用 `kubectl -n taroko get pod` 查。
 
 移除時在 repo 目錄執行 `kubectl delete -k manifests/workspace`。這只刪除 Deployment、Service `rdp-firefox` 和帳號 Secret，`/home` 的檔案跟著 Pod 消失；namespace `taroko` 和裡面的其他服務不受影響。不要刪除 namespace `taroko`。
 
@@ -180,6 +180,7 @@ curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.1-sha
 - 腳本只下載選到的工具的設定檔，沒選的工具不會部署，也不會下載映像檔。
 - 帳號是預設的 `k8suser`／`k8suser`。要用自己的帳號時改用上面的 `kustomization.yaml`；之後不要再執行 `install.sh`，否則帳號會還原成 `k8suser`。
 - 執行的電腦要有 kubectl、curl 和 bash，不需要 git。
+- 預設只排到貼了 `app=taroko` 的節點，而且只有 Pod 所在的節點接受連線。要換標籤或讓任一節點都能連，加上 `--node-label` 和 `--traffic-policy`，例如 `--mode workspace --node-label role=desktop --traffic-policy Cluster`，說明見 [install.md 的「用 install.sh 改設定」](install.md#用-installsh-改設定)。
 
 #### clone 下來改
 

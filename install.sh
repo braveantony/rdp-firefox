@@ -12,9 +12,18 @@
 #   --apps LIST             workspace only: the tools besides Firefox, comma-separated
 #                           from vscode,jupyter, or none (default: vscode,jupyter).
 #                           A tool left out gets no container, so its image is never pulled.
+#   --node-label KEY=VALUE|none
+#                           run the pod only on nodes with this label (default: app=taroko);
+#                           none lets it run on any node.
+#   --traffic-policy Local|Cluster
+#                           externalTrafficPolicy of the Service (default: Local).
+#                           Local: only the pod's node answers and xrdp sees the client IP.
+#                           Cluster: every node answers, xrdp sees a node IP.
 #
-# The pod only runs on a node labeled app=taroko; label one first:
+# By default the pod only runs on a node labeled app=taroko; label one first:
 #   kubectl label node <node name> app=taroko
+# or pick another label, or none:
+#   curl -fsSL .../install.sh | bash -s -- --node-label role=desktop --traffic-policy Cluster
 #
 # For several accounts or your own passwords, use the kustomize overlays in the
 # repo instead (docs/install.md, docs/workspace-mode.md).
@@ -32,13 +41,17 @@
 set -euo pipefail
 
 main() {
-  local mode=kiosk apps="" apps_set=""
+  local mode=kiosk apps="" apps_set="" node_label=app=taroko policy=Local
   while [ $# -gt 0 ]; do
     case "$1" in
       --mode) [ $# -ge 2 ] || die "--mode needs kiosk or workspace"; mode=$2; shift 2 ;;
       --mode=*) mode=${1#*=}; shift ;;
       --apps) [ $# -ge 2 ] || die "--apps needs a list, e.g. vscode,jupyter or none"; apps=$2; apps_set=1; shift 2 ;;
       --apps=*) apps=${1#*=}; apps_set=1; shift ;;
+      --node-label) [ $# -ge 2 ] || die "--node-label needs KEY=VALUE or none"; node_label=$2; shift 2 ;;
+      --node-label=*) node_label=${1#*=}; shift ;;
+      --traffic-policy) [ $# -ge 2 ] || die "--traffic-policy needs Local or Cluster"; policy=$2; shift 2 ;;
+      --traffic-policy=*) policy=${1#*=}; shift ;;
       -h|--help) usage; exit 0 ;;
       *) die "unknown option: $1 (see --help)" ;;
     esac
@@ -47,6 +60,25 @@ main() {
     kiosk) [ -z "$apps_set" ] || die "--apps only works with --mode workspace (kiosk mode has no app containers)" ;;
     workspace) [ -n "$apps_set" ] || apps=vscode,jupyter ;;
     *) die "--mode must be kiosk or workspace, not '$mode'" ;;
+  esac
+  # The label ends up in YAML: allow only what a Kubernetes label may contain
+  local label_key="" label_value=""
+  case "$node_label" in
+    none) ;;
+    *=*)
+      label_key=${node_label%%=*} label_value=${node_label#*=}
+      [ -n "$label_key" ] && [ -n "$label_value" ] \
+        || die "--node-label needs KEY=VALUE with a non-empty key and value, not '$node_label'"
+      [[ $label_key =~ ^[A-Za-z0-9]([A-Za-z0-9._/-]*[A-Za-z0-9])?$ ]] \
+        || die "--node-label: '$label_key' is not a valid label key"
+      [[ $label_value =~ ^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$ ]] \
+        || die "--node-label: '$label_value' is not a valid label value"
+      ;;
+    *) die "--node-label needs KEY=VALUE or none, not '$node_label'" ;;
+  esac
+  case "$policy" in
+    Local|Cluster) ;;
+    *) die "--traffic-policy must be Local or Cluster, not '$policy'" ;;
   esac
   local -a app_list=()
   if [ "$mode" = workspace ] && [ "$apps" != none ]; then
@@ -118,23 +150,32 @@ main() {
       echo "  newName: $name"
       [ -z "$tag" ] || echo "  newTag: $tag"
     fi
-    if [ -n "$nodeport" ]; then
-      echo "patches:"
-      echo "- target: {kind: Service, name: rdp-firefox}"
-      echo "  patch: |-"
-      echo "    - {op: replace, path: /spec/ports/0/nodePort, value: $nodeport}"
+    echo "patches:"
+    echo "- target: {kind: Deployment, name: rdp-firefox}"
+    echo "  patch: |-"
+    if [ -n "$label_key" ]; then
+      echo "    - {op: replace, path: /spec/template/spec/nodeSelector, value: {\"$label_key\": \"$label_value\"}}"
+    else
+      echo "    - {op: remove, path: /spec/template/spec/nodeSelector}"
     fi
+    echo "- target: {kind: Service, name: rdp-firefox}"
+    echo "  patch: |-"
+    echo "    - {op: replace, path: /spec/externalTrafficPolicy, value: $policy}"
+    [ -z "$nodeport" ] || echo "    - {op: replace, path: /spec/ports/0/nodePort, value: $nodeport}"
   } > "$tmp/kustomization.yaml"
 
-  # The manifests pin the Pod to nodes labeled app=taroko (nodeSelector); without
-  # one it stays Pending and rollout status would only time out after 15 minutes
-  local labeled
-  labeled=$(kubectl get nodes -l app=taroko -o name)
-  [ -n "$labeled" ] \
-    || die "no node has the label app=taroko, so the pod could not be scheduled.
+  # The pod only runs on nodes with the label (nodeSelector); without one it stays
+  # Pending and rollout status would only time out after 15 minutes
+  if [ -n "$label_key" ]; then
+    local labeled
+    labeled=$(kubectl get nodes -l "$node_label" -o name)
+    [ -n "$labeled" ] \
+      || die "no node has the label $node_label, so the pod could not be scheduled.
 Label the node to run it on, then run this again:
   kubectl get nodes
-  kubectl label node <node name> app=taroko"
+  kubectl label node <node name> $node_label
+or choose another label with --node-label KEY=VALUE, or --node-label none for any node."
+  fi
 
   # The namespace is shared with other workloads, so the manifests leave it out
   kubectl get namespace "$ns" >/dev/null 2>&1 || kubectl create namespace "$ns"
@@ -155,17 +196,22 @@ Label the node to run it on, then run this again:
     [ "$s" = "secret/$cur" ] || kubectl -n "$ns" delete "$s"
   done
 
-  # externalTrafficPolicy: Local, so only the node running the pod answers
   local port ip
   port=$(kubectl -n "$ns" get svc rdp-firefox -o jsonpath='{.spec.ports[0].nodePort}')
-  ip=$(kubectl -n "$ns" get pod -l app=rdp-firefox --field-selector=status.phase=Running \
-    -o jsonpath='{.items[0].status.hostIP}')
-
   echo
   say "rdp-firefox is ready ($mode mode)"
-  echo "  Connect with Windows Remote Desktop (mstsc) to the node running the pod:"
-  echo "    $ip:$port"
-  echo "  Other nodes do not answer on $port (the Service has externalTrafficPolicy: Local)."
+  if [ "$policy" = Local ]; then
+    ip=$(kubectl -n "$ns" get pod -l app=rdp-firefox --field-selector=status.phase=Running \
+      -o jsonpath='{.items[0].status.hostIP}')
+    echo "  Connect with Windows Remote Desktop (mstsc) to the node running the pod:"
+    echo "    $ip:$port"
+    echo "  Other nodes do not answer on $port (the Service has externalTrafficPolicy: Local)."
+  else
+    echo "  Connect with Windows Remote Desktop (mstsc) to any node (externalTrafficPolicy: Cluster):"
+    for ip in $(kubectl get nodes -o jsonpath='{range .items[*]}{.status.addresses[?(@.type=="InternalIP")].address}{" "}{end}'); do
+      echo "    $ip:$port"
+    done
+  fi
   echo "  On the xrdp login screen keep Session = Xorg and log in as k8suser / k8suser."
   if [ "$mode" = kiosk ]; then
     echo "  More accounts or other passwords: see manifests/multi-user (kustomize) in the repo."
@@ -190,18 +236,29 @@ fetch() {
 usage() {
   cat <<'EOF'
 Usage: install.sh [--mode kiosk|workspace] [--apps LIST]
+                  [--node-label KEY=VALUE|none] [--traffic-policy Local|Cluster]
 
   --mode kiosk      a full-screen Firefox per login (default)
   --mode workspace  a home page with a card per tool and a Dock
   --apps LIST       workspace only: tools besides Firefox, comma-separated from
                     vscode,jupyter, or none for Firefox only (default: vscode,jupyter).
                     A tool left out gets no container; its image is never pulled.
+  --node-label KEY=VALUE
+                    run the pod only on nodes with this label (default: app=taroko);
+                    label one first: kubectl label node <node name> app=taroko
+  --node-label none run the pod on any node
+  --traffic-policy Local
+                    only the pod's node answers on the NodePort, and xrdp sees
+                    the client's IP (default)
+  --traffic-policy Cluster
+                    every node answers; xrdp sees a node's IP instead
 
 Examples:
   install.sh
   install.sh --mode workspace
   install.sh --mode workspace --apps vscode
   install.sh --mode workspace --apps none
+  install.sh --node-label role=desktop --traffic-policy Cluster
 EOF
 }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is required"; }
