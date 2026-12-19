@@ -16,6 +16,8 @@ spec:
       annotations:            # kubectl exec/logs go to the desktop; the apps' containers come first
         kubectl.kubernetes.io/default-container: desktop
     spec:
+      nodeSelector:             # 只排到貼了 app=taroko 標籤的節點：kubectl label node <節點名稱> app=taroko
+        app: taroko
       containers:
       # The only container users connect to: xrdp, Firefox, the home screen and the toolbar.
       # VSCodium and JupyterLab are containers added by the components in apps/.

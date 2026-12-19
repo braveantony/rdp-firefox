@@ -18,10 +18,10 @@
 #   --destructive  also stop the :2211 ttyd and check that Kubernetes restarts the
 #                  container; this closes every desktop in the Pod
 #
-# Needs kubectl, and a connection from this computer to the nodes (NodePort 30389).
+# Needs kubectl, and a connection from this computer to the Pod's node (NodePort 30389).
 # Settings (environment variables):
 #   NAMESPACE     namespace of the deployment (default taroko)
-#   RDP_HOST      host:port the --login client connects to (default: first node, port 30389)
+#   RDP_HOST      host:port the --login client connects to (default: the Pod's node, port 30389)
 #   RDP_PASSWORD  password for --login (default: ask)
 # Prints PASS, FAIL or SKIP (does not apply here) per check; exits 1 if any check fails.
 # --login client logs and screenshots go to test/architecture/out/.
@@ -145,7 +145,6 @@ pod=$(k get pod -l app=rdp-firefox --field-selector=status.phase=Running \
   -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
 [ -n "$pod" ] || { bad "a running rdp-firefox Pod in $ns"; exit 1; }
 echo "Pod: $pod"
-node_ips=$(kubectl get nodes -o jsonpath='{.items[*].status.addresses[?(@.type=="InternalIP")].address}')
 ps_all=$(pstree)
 
 say "architecture.md: 連線路徑"
@@ -157,11 +156,12 @@ eq "container port rdp is 3389" \
 eq "the Service sends connections to this Pod, which is ready" \
   "$(k get endpointslice -l kubernetes.io/service-name=rdp-firefox -o jsonpath='{range .items[*].endpoints[*]}{.addresses[*]} {.conditions.ready}{end}')" \
   "$(podjp '{.status.podIP}') true"
-eq "any node forwards to the Pod, even one it does not run on (externalTrafficPolicy=Cluster)" \
-  "$(k get svc rdp-firefox -o jsonpath='{.spec.externalTrafficPolicy}')" Cluster
-for ip in $node_ips; do
-  ok "NodePort 30389 answers on node $ip" timeout 3 bash -c "exec 3<>/dev/tcp/$ip/30389"
-done
+eq "the Pod runs only on nodes labeled app=taroko (nodeSelector)" \
+  "$(podjp '{.spec.nodeSelector}')" '{"app":"taroko"}'
+eq "only the Pod's node answers on 30389 and xrdp sees the client IP (externalTrafficPolicy=Local)" \
+  "$(k get svc rdp-firefox -o jsonpath='{.spec.externalTrafficPolicy}')" Local
+pod_ip=$(podjp '{.status.hostIP}')
+ok "NodePort 30389 answers on the Pod's node $pod_ip" timeout 3 bash -c "exec 3<>/dev/tcp/$pod_ip/30389"
 
 say "architecture.md: Pod 內部"
 eq "the Pod has one container, desktop" \
@@ -325,7 +325,7 @@ if [ -n "$login" ]; then
            podman build -q -t "$client" "$root/test/e2e/client" >/dev/null; }; then
     bad "build the test client"
   else
-    host=${RDP_HOST:-${node_ips%% *}:30389}
+    host=${RDP_HOST:-$pod_ip:30389}
     mkdir -p "$out"
     rm -f "$out"/login-*
     # Like test/e2e/client/login.sh, but the password arrives on stdin

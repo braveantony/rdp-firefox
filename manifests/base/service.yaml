@@ -4,6 +4,7 @@ metadata:
   name: rdp-firefox
 spec:
   type: NodePort
+  externalTrafficPolicy: Local   # 只有 Pod 所在的節點接 30389；xrdp 看得到用戶端的真實 IP
   selector:
     app: rdp-firefox
   ports:

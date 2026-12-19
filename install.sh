@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rdp-firefox quick start for Kubernetes: one account, k8suser / k8suser.
 #
-#   curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10-share/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.1-share/install.sh | bash
 #   curl -fsSL .../install.sh | bash -s -- --mode workspace                 # Firefox, VSCodium, JupyterLab
 #   curl -fsSL .../install.sh | bash -s -- --mode workspace --apps vscode   # Firefox and VSCodium
 #   curl -fsSL .../install.sh | bash -s -- --mode workspace --apps none     # Firefox only
@@ -13,11 +13,14 @@
 #                           from vscode,jupyter, or none (default: vscode,jupyter).
 #                           A tool left out gets no container, so its image is never pulled.
 #
+# The pod only runs on a node labeled app=taroko; label one first:
+#   kubectl label node <node name> app=taroko
+#
 # For several accounts or your own passwords, use the kustomize overlays in the
 # repo instead (docs/install.md, docs/workspace-mode.md).
 #
 # Optional, mainly for testing:
-#   RDP_FIREFOX_REF    branch or tag of github.com/braveantony/rdp-firefox to deploy (default: v3.10-share)
+#   RDP_FIREFOX_REF    branch or tag of github.com/braveantony/rdp-firefox to deploy (default: v3.10.1-share)
 #   RDP_FIREFOX_IMAGE  rdp-firefox image to run instead of the one in the manifests
 #   RDP_FIREFOX_RAW    where to fetch the manifests from (default: raw.githubusercontent.com)
 #   RDP_FIREFOX_NAMESPACE  namespace to deploy to (default: taroko)
@@ -55,7 +58,7 @@ main() {
     done
   fi
 
-  local ref=${RDP_FIREFOX_REF:-v3.10-share}
+  local ref=${RDP_FIREFOX_REF:-v3.10.1-share}
   local raw=${RDP_FIREFOX_RAW:-https://raw.githubusercontent.com/braveantony/rdp-firefox/$ref}
   local ns=${RDP_FIREFOX_NAMESPACE:-taroko} nodeport=${RDP_FIREFOX_NODEPORT:-} secret
   case "$nodeport" in
@@ -72,7 +75,7 @@ main() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
 
-  local base f
+  local base
   if [ "$mode" = kiosk ]; then
     base=base secret=firefox-rdp-users
     fetch manifests/base base kustomization.yaml deployment.yaml service.yaml
@@ -123,6 +126,16 @@ main() {
     fi
   } > "$tmp/kustomization.yaml"
 
+  # The manifests pin the Pod to nodes labeled app=taroko (nodeSelector); without
+  # one it stays Pending and rollout status would only time out after 15 minutes
+  local labeled
+  labeled=$(kubectl get nodes -l app=taroko -o name)
+  [ -n "$labeled" ] \
+    || die "no node has the label app=taroko, so the pod could not be scheduled.
+Label the node to run it on, then run this again:
+  kubectl get nodes
+  kubectl label node <node name> app=taroko"
+
   # The namespace is shared with other workloads, so the manifests leave it out
   kubectl get namespace "$ns" >/dev/null 2>&1 || kubectl create namespace "$ns"
   if [ "$mode" = kiosk ]; then
@@ -142,14 +155,17 @@ main() {
     [ "$s" = "secret/$cur" ] || kubectl -n "$ns" delete "$s"
   done
 
-  local port ips
+  # externalTrafficPolicy: Local, so only the node running the pod answers
+  local port ip
   port=$(kubectl -n "$ns" get svc rdp-firefox -o jsonpath='{.spec.ports[0].nodePort}')
-  ips=$(kubectl get nodes -o jsonpath='{range .items[*]}{.status.addresses[?(@.type=="InternalIP")].address}{" "}{end}')
+  ip=$(kubectl -n "$ns" get pod -l app=rdp-firefox --field-selector=status.phase=Running \
+    -o jsonpath='{.items[0].status.hostIP}')
 
   echo
   say "rdp-firefox is ready ($mode mode)"
-  echo "  Connect with Windows Remote Desktop (mstsc) to any node:"
-  for f in $ips; do echo "    $f:$port"; done
+  echo "  Connect with Windows Remote Desktop (mstsc) to the node running the pod:"
+  echo "    $ip:$port"
+  echo "  Other nodes do not answer on $port (the Service has externalTrafficPolicy: Local)."
   echo "  On the xrdp login screen keep Session = Xorg and log in as k8suser / k8suser."
   if [ "$mode" = kiosk ]; then
     echo "  More accounts or other passwords: see manifests/multi-user (kustomize) in the repo."

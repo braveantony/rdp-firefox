@@ -94,6 +94,8 @@ nodes:
 - role: control-plane
 - role: worker
 EOF
+# The manifests schedule the Pod only on nodes labeled app=taroko
+kubectl label node "$cluster-worker" app=taroko || { bad "label the worker node app=taroko"; exit 1; }
 if [ -z "${E2E_IMAGE:-}" ]; then
   podman save "$image" -o "$out/image.tar" && kind load image-archive "$out/image.tar" --name "$cluster"
   rm -f "$out/image.tar"

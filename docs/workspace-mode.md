@@ -1,6 +1,6 @@
 # 工作區模式
 
-適用映像檔：`ghcr.io/braveantony/rdp-firefox:3.10-share`。
+適用映像檔：`ghcr.io/braveantony/rdp-firefox:3.10.1-share`。
 
 ## 一句話
 
@@ -77,6 +77,7 @@ Firefox 開啟後只有一個空白分頁，書籤列有三個書籤，對應三
 | 要確認的事 | 怎麼查 | 不符合時 |
 | --- | --- | --- |
 | 有一個節點放得下整個 Pod：三個 container 合計要求 0.8 核心、2 GiB 記憶體 | `kubectl describe nodes`，看每個節點的 `Allocatable` 和已經被要求走多少（`Allocated resources`） | Pod 停在 `Pending`，見[資源與人數](#資源與人數) |
+| 要跑 Pod 的節點貼了標籤 `app=taroko`。Pod 只會排到有這個標籤的節點 | `kubectl get nodes -l app=taroko` 列得出節點 | Pod 停在 `Pending`，`kubectl -n taroko describe pod -l app=rdp-firefox` 的 Events 出現 `didn't match Pod's node affinity/selector`。用 `kubectl label node <節點名稱> app=taroko` 貼上，見 [install.md 的「指定節點與連線位址」](install.md#指定節點與連線位址) |
 | namespace `taroko` 已經存在 | `kubectl get namespace taroko` | 沒有就 `kubectl create namespace taroko`；manifest 不含 Namespace，因為 `taroko` 也放著其他服務 |
 | NodePort `30389` 沒有被占用（kiosk 模式用的也是這個埠，同一個叢集只能裝其中一種）。從舊版升級時，舊版在 `web-workspace` 的 Service 也占著這個埠，要先移除舊版 | `kubectl get svc -A \| grep 30389` 沒有輸出 | `kubectl apply` 回報 `provided port is already allocated` |
 | SSH 終端機的主機已經部署：`tkadm.taroko:22100`、`lkhadm.lkh:22101`（設定 `TKCDC_TERMINAL=1` 時還有 `tkcdc.taroko:22`） | `kubectl -n taroko get pod,svc` | 桌面照常可用，但對應的終端機連不上，VSCodium 也連不到 tkadm |
@@ -89,7 +90,8 @@ Firefox 開啟後只有一個空白分頁，書籤列有三個書籤，對應三
 
 ```bash
 kubectl create namespace taroko   # 已經有就跳過
-kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=v3.10-share"
+kubectl label node <節點名稱> app=taroko   # 已經貼過就跳過
+kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=v3.10.1-share"
 ```
 
 這會部署三個工具。只要其中幾個，或要用自己的帳號密碼時，見下一節[選擇要部署的工具](#選擇要部署的工具)：寫一個小的 `kustomization.yaml`，或執行 `install.sh` 加上 `--apps`，都不用 clone。
@@ -103,7 +105,7 @@ nano manifests/workspace/users.txt      # 一行一個「帳號:密碼」
 kubectl apply -k manifests/workspace
 ```
 
-連線位址是任一節點的 IP 加上 NodePort（Kubernetes 在每個節點上開放的固定埠號）`30389`。節點 IP 用 `kubectl get nodes -o wide` 查。Pod 要先變成 `3/3 Running`（只部署一個工具時是 `2/2`），用 `kubectl -n taroko get pod` 查。
+連線位址是 Pod 所在節點的 IP 加上 NodePort（Kubernetes 在節點上開放的固定埠號）`30389`。Service 設了 `externalTrafficPolicy: Local`，只有 Pod 所在的節點接受連線，xrdp 也因此看得到用戶端的真實 IP。用 `kubectl -n taroko get pod -o wide` 看 `NODE` 欄找出 Pod 在哪個節點，再用 `kubectl get nodes -o wide` 查這個節點的 `INTERNAL-IP`。要改用其他標籤、拿掉 nodeSelector 或改回 `Cluster`，見 [install.md 的「改用其他設定」](install.md#改用其他設定)。Pod 要先變成 `3/3 Running`（只部署一個工具時是 `2/2`），用 `kubectl -n taroko get pod` 查。
 
 移除時在 repo 目錄執行 `kubectl delete -k manifests/workspace`。這只刪除 Deployment、Service `rdp-firefox` 和帳號 Secret，`/home` 的檔案跟著 Pod 消失；namespace `taroko` 和裡面的其他服務不受影響。不要刪除 namespace `taroko`。
 
@@ -130,10 +132,10 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: taroko
 resources:
-- https://github.com/braveantony/rdp-firefox//manifests/workspace/firefox?ref=v3.10-share
+- https://github.com/braveantony/rdp-firefox//manifests/workspace/firefox?ref=v3.10.1-share
 components:
-- https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/vscode?ref=v3.10-share
-# - https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/jupyter?ref=v3.10-share
+- https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/vscode?ref=v3.10.1-share
+# - https://github.com/braveantony/rdp-firefox//manifests/workspace/apps/jupyter?ref=v3.10.1-share
 secretGenerator:              # 自己的帳號，取代預設的 k8suser
 - name: workspace-users
   behavior: replace
@@ -154,7 +156,7 @@ kubectl apply -k my-workspace
 - `components` 列幾個就部署幾個工具。只要 Firefox 時，整個 `components` 拿掉。
 - 要用預設的 `k8suser`／`k8suser` 時，`secretGenerator` 那幾行和 `users.txt` 都可以拿掉。
 - `namespace` 決定部署到哪個 namespace。不寫也是 `taroko`；要部署到別的 namespace 時改這一行，那個 namespace 要先存在。
-- `?ref=` 指定版本，`resources` 和 `components` 的版本要一樣，例如都是 `v3.10-share`。各版本的工具映像檔版本寫在 component 裡，跟著 `ref` 一起換。
+- `?ref=` 指定版本，`resources` 和 `components` 的版本要一樣，例如都是 `v3.10.1-share`。各版本的工具映像檔版本寫在 component 裡，跟著 `ref` 一起換。
 - `kubectl apply -k` 會用 git 下載這些網址，執行的電腦要裝 git，也要連得到 GitHub。用 kubectl v1.37（內建 Kustomize v5.8）實測可以；`ref` 要寫 tag 或 branch 名稱，寫 commit 的短雜湊會失敗。
 - 移除：`kubectl delete -k my-workspace`。
 
@@ -164,13 +166,13 @@ kubectl apply -k my-workspace
 
 ```bash
 # 三個工具都要（不寫 --apps 就是全部）
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10-share/install.sh | bash -s -- --mode workspace
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.1-share/install.sh | bash -s -- --mode workspace
 
 # Firefox 和 VSCodium
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10-share/install.sh | bash -s -- --mode workspace --apps vscode
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.1-share/install.sh | bash -s -- --mode workspace --apps vscode
 
 # 只要 Firefox
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10-share/install.sh | bash -s -- --mode workspace --apps none
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.1-share/install.sh | bash -s -- --mode workspace --apps none
 ```
 
 - `--apps` 可以寫 `vscode`、`jupyter`、`vscode,jupyter` 或 `none`。
