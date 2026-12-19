@@ -13,6 +13,9 @@
 #                           from vscode,jupyter, or none (default: vscode,jupyter).
 #                           A tool left out gets no container, so its image is never pulled.
 #
+# The pod only runs on a node labeled app=taroko; label one first:
+#   kubectl label node <node name> app=taroko
+#
 # For several accounts or your own passwords, use the kustomize overlays in the
 # repo instead (docs/install.md, docs/workspace-mode.md).
 #
@@ -72,7 +75,7 @@ main() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
 
-  local base f
+  local base
   if [ "$mode" = kiosk ]; then
     base=base secret=firefox-rdp-users
     fetch manifests/base base kustomization.yaml deployment.yaml service.yaml
@@ -123,6 +126,16 @@ main() {
     fi
   } > "$tmp/kustomization.yaml"
 
+  # The manifests pin the Pod to nodes labeled app=taroko (nodeSelector); without
+  # one it stays Pending and rollout status would only time out after 15 minutes
+  local labeled
+  labeled=$(kubectl get nodes -l app=taroko -o name)
+  [ -n "$labeled" ] \
+    || die "no node has the label app=taroko, so the pod could not be scheduled.
+Label the node to run it on, then run this again:
+  kubectl get nodes
+  kubectl label node <node name> app=taroko"
+
   # The namespace is shared with other workloads, so the manifests leave it out
   kubectl get namespace "$ns" >/dev/null 2>&1 || kubectl create namespace "$ns"
   if [ "$mode" = kiosk ]; then
@@ -142,14 +155,17 @@ main() {
     [ "$s" = "secret/$cur" ] || kubectl -n "$ns" delete "$s"
   done
 
-  local port ips
+  # externalTrafficPolicy: Local, so only the node running the pod answers
+  local port ip
   port=$(kubectl -n "$ns" get svc rdp-firefox -o jsonpath='{.spec.ports[0].nodePort}')
-  ips=$(kubectl get nodes -o jsonpath='{range .items[*]}{.status.addresses[?(@.type=="InternalIP")].address}{" "}{end}')
+  ip=$(kubectl -n "$ns" get pod -l app=rdp-firefox --field-selector=status.phase=Running \
+    -o jsonpath='{.items[0].status.hostIP}')
 
   echo
   say "rdp-firefox is ready ($mode mode)"
-  echo "  Connect with Windows Remote Desktop (mstsc) to any node:"
-  for f in $ips; do echo "    $f:$port"; done
+  echo "  Connect with Windows Remote Desktop (mstsc) to the node running the pod:"
+  echo "    $ip:$port"
+  echo "  Other nodes do not answer on $port (the Service has externalTrafficPolicy: Local)."
   echo "  On the xrdp login screen keep Session = Xorg and log in as k8suser / k8suser."
   if [ "$mode" = kiosk ]; then
     echo "  More accounts or other passwords: see manifests/multi-user (kustomize) in the repo."

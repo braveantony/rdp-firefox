@@ -14,6 +14,8 @@ spec:
       labels:
         app: rdp-firefox
     spec:
+      nodeSelector:           # 只排到貼了 app=taroko 標籤的節點：kubectl label node <節點名稱> app=taroko
+        app: taroko
       affinity:
         nodeAffinity:         # 優先排到 worker；單節點叢集也能排到 control-plane
           preferredDuringSchedulingIgnoredDuringExecution:

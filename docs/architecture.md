@@ -8,8 +8,8 @@
 
 ## 連線路徑（粗藍線）
 
-1. 使用者在 Windows 用「遠端桌面連線」（`mstsc`），或在 Mac 用 Windows App，以 **RDP** 連到叢集任一節點的 **NodePort `30389`**（Kubernetes 在每個節點上開放的固定埠號）。
-2. NodePort 屬於 namespace（Kubernetes 用來分組資源的名稱空間）`taroko` 的 **Service `rdp-firefox`**，它把 30389 轉到 Pod 的 **3389** 埠。你連的節點不一定是 Pod 所在的節點，Kubernetes 會自動轉送過去。
+1. 使用者在 Windows 用「遠端桌面連線」（`mstsc`），或在 Mac 用 Windows App，以 **RDP** 連到 Pod 所在節點的 **NodePort `30389`**（Kubernetes 在節點上開放的固定埠號）。Pod 只會排到貼了標籤 `app=taroko` 的節點（Deployment 的 `nodeSelector`）。
+2. NodePort 屬於 namespace（Kubernetes 用來分組資源的名稱空間）`taroko` 的 **Service `rdp-firefox`**，它把 30389 轉到 Pod 的 **3389** 埠。Service 設了 `externalTrafficPolicy: Local`，只有 Pod 所在的節點接受連線，不經其他節點轉送，所以 xrdp 看得到用戶端的真實 IP。Pod 在哪個節點用 `kubectl -n taroko get pod -o wide` 查。
 3. 連線進入 **rdp-firefox Pod**。登入後，使用者看到的就是全螢幕的 Firefox 瀏覽器。
 
 ## Pod 內部
@@ -55,7 +55,7 @@ xrdp、xrdp-sesman 或任一個 ttyd 結束時，container 就會停止，由 Ku
 
 `test/architecture/verify.sh` 會對已部署的叢集逐項核對本文件的說法，並標明每項對應本文件的哪一節。結果分三種：PASS（相符）、FAIL（不符）、SKIP（這個環境不適用，例如沒人登入時無法檢查桌面）。有任何 FAIL 時，腳本會以失敗結束。
 
-請在能用 kubectl 連到該叢集、也連得到節點 IP 的電腦上，從 repo 根目錄執行。腳本使用目前的 kubectl context（kubectl 現在指向的叢集），namespace 預設 `taroko`：
+請在能用 kubectl 連到該叢集、也連得到 Pod 所在節點 IP 的電腦上，從 repo 根目錄執行。腳本使用目前的 kubectl context（kubectl 現在指向的叢集），namespace 預設 `taroko`：
 
 ```sh
 test/architecture/verify.sh                   # 約 10 秒
@@ -66,7 +66,7 @@ test/architecture/verify.sh --login <帳號>     # 另外以 RDP 登入兩次，
 - **`--login`**：需要 podman（類似 Docker 的 container 工具）。腳本會用 `test/e2e/client` 的 FreeRDP（開放原始碼的 RDP 用戶端）登入兩次，核對登入時才啟動的 ②、③，關掉一次測試桌面的 Firefox 確認會自動重開，再斷線確認桌面約 2 分鐘後清除。
   - 執行期間會占用 2 個 `MAX_SESSIONS` 名額，名額不足時會略過。
   - 密碼可以事先放在環境變數 `RDP_PASSWORD`，否則會詢問。密碼經標準輸入傳給用戶端，不會出現在指令列。
-  - 預設連第一個節點的 30389，可用 `RDP_HOST=<IP>:<埠>` 改連其他位址。
+  - 預設連 Pod 所在節點的 30389，可用 `RDP_HOST=<IP>:<埠>` 改連其他位址。
   - 截圖存在 `test/architecture/out/`。
 - **`--destructive`**：會停掉一個 ttyd，確認 container 由 Kubernetes 重啟。這會關閉 Pod 裡所有桌面，請在沒人使用時才加。
 - join 分享的 PIN 權限、用 mstsc 實際看到的畫面等無法自動驗證的項目，腳本最後會列出來，需要手動確認。

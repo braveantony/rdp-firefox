@@ -27,7 +27,8 @@ rdp-firefox 讓你用 Windows 內建的遠端桌面（RDP）登入 Kubernetes �
 - `kubectl` 已經連上叢集，而且有權限在 namespace `taroko` 建立 Deployment、Service、Secret。執行 `kubectl get nodes` 列得出節點（叢集裡的機器），就表示已經連上。
 - 節點要能連到 `ghcr.io` 下載映像檔。映像檔是公開的，不需要帳號密碼。
 - 有一個節點放得下整個 Pod（Kubernetes 執行 container 的最小單位）：工作區模式要求 0.8 核心、2 GiB 記憶體，kiosk 模式要求 1 核心、2 GiB。
-- NodePort `30389` 沒有被占用，而且你的電腦連得到節點的 TCP 30389 埠。
+- 要跑 Pod 的節點貼上標籤 `app=taroko`：先用 `kubectl get nodes` 找出節點名稱，再執行 `kubectl label node <節點名稱> app=taroko`。Pod 只會排到有這個標籤的節點，沒有就一直停在 `Pending`，查法見 [docs/install.md 的「指定節點與連線位址」](docs/install.md#指定節點與連線位址)。
+- NodePort `30389` 沒有被占用，而且你的電腦連得到 Pod 所在節點的 TCP 30389 埠。
 - 遠端桌面用戶端：Windows 用內建的「遠端桌面連線」（`mstsc`）；macOS 用 Mac App Store 的 Windows App，新增 PC 時 Credentials 選 **Ask when required**，才會出現登入畫面。
 
 已在 Kubernetes v1.37 測試過。
@@ -40,6 +41,12 @@ rdp-firefox 讓你用 Windows 內建的遠端桌面（RDP）登入 Kubernetes �
 
 ```bash
 kubectl create namespace taroko
+```
+
+替要跑 Pod 的節點貼上標籤 `app=taroko`（已經貼過就跳過）：
+
+```bash
+kubectl label node <節點名稱> app=taroko
 ```
 
 一行指令部署：
@@ -62,7 +69,7 @@ curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10-share
 kubectl -n taroko get pod -w
 ```
 
-用遠端桌面連線到 `<節點 IP>:30389`，帳號 `k8suser`、密碼 `k8suser`。節點 IP 用 `kubectl get nodes -o wide` 查，看 `INTERNAL-IP` 欄，任一個節點都可以。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是首頁，按卡片開啟工具：
+用遠端桌面連線到 `<Pod 所在節點的 IP>:30389`，帳號 `k8suser`、密碼 `k8suser`。只有 Pod 所在的節點接受連線，其他節點的 30389 連不上。先用 `kubectl -n taroko get pod -o wide` 看 `NODE` 欄找出 Pod 在哪個節點，再用 `kubectl get nodes -o wide` 查這個節點的 `INTERNAL-IP`，查法見 [docs/install.md 的「指定節點與連線位址」](docs/install.md#指定節點與連線位址)。連線時會先出現憑證警告和 xrdp 登入畫面，步驟見[使用手冊的「連線與登入」](docs/user-guide.md#1-連線與登入)。登入後是首頁，按卡片開啟工具：
 
 ![登入後是首頁：每個有部署的工具一張卡片](docs/images/workspace-00-home.png)
 
@@ -94,7 +101,7 @@ kiosk 模式（登入後只有全螢幕的 Firefox）仍可使用，安裝步驟
 
 上圖是工作區模式，編號對應右側的步驟。
 
-**連線。** 使用者以 RDP 連到任一節點的 NodePort `30389`，Service 把連線轉到 Pod 的 3389 埠，由 Pod 裡的 xrdp（Linux 上的 RDP 伺服器）接手。帳號密碼通過驗證後，xrdp-sesman 啟動桌面：kiosk 模式每條連線一個，工作區模式每個帳號一個。桌面裡的程式都在叢集內執行，所以能直接連到叢集內的服務。
+**連線。** 使用者以 RDP 連到 Pod 所在節點的 NodePort `30389`，Service 把連線轉到 Pod 的 3389 埠，由 Pod 裡的 xrdp（Linux 上的 RDP 伺服器）接手。帳號密碼通過驗證後，xrdp-sesman 啟動桌面：kiosk 模式每條連線一個，工作區模式每個帳號一個。桌面裡的程式都在叢集內執行，所以能直接連到叢集內的服務。
 
 **工作區模式。** 一個 Pod 裡最多三個 container，各用自己的映像檔：`desktop`（rdp-firefox）負責 xrdp、Firefox、桌面、首頁卡片與底部的 Dock，`vscode`（rdp-vscode）執行 VSCodium，`jupyter`（rdp-jupyter）執行 JupyterLab。按下 VSCodium 或 JupyterLab 的卡片、Dock 圖示（或它的快捷鍵）時，桌面透過 unix socket（同一台機器上的程式互相通訊用的檔案）通知對應的 container，由它以登入者的身分啟動程式，視窗直接畫在桌面上。沒有部署的 container 在 Dock 裡不會有圖示。Firefox 則是 `desktop` 自己開的視窗，按卡片才開，開啟時只有一個空白分頁，書籤列有三個 Web 終端機的書籤。斷線後桌面和裡面的工具會保留 8 小時，重新連線就接回原本的桌面。
 
