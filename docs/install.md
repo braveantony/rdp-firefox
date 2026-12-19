@@ -26,7 +26,7 @@
 ```bash
 kubectl get nodes                             # 找出節點名稱
 kubectl label node <節點名稱> app=taroko
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10-share/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.1-share/install.sh | bash
 ```
 
 腳本用目前的 kubeconfig 部署到 namespace `taroko`（Kubernetes 裡用來分組資源的名稱空間，沒有就建立），等 Pod 啟動完成（第一次要下載約 1 GB），最後印出 Pod 所在節點的連線位址，例如 `192.168.61.12:30389`。用遠端桌面連線到這個位址，帳號 `k8suser`、密碼 `k8suser`。

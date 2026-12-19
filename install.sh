@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rdp-firefox quick start for Kubernetes: one account, k8suser / k8suser.
 #
-#   curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10-share/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.1-share/install.sh | bash
 #   curl -fsSL .../install.sh | bash -s -- --mode workspace                 # Firefox, VSCodium, JupyterLab
 #   curl -fsSL .../install.sh | bash -s -- --mode workspace --apps vscode   # Firefox and VSCodium
 #   curl -fsSL .../install.sh | bash -s -- --mode workspace --apps none     # Firefox only
@@ -20,7 +20,7 @@
 # repo instead (docs/install.md, docs/workspace-mode.md).
 #
 # Optional, mainly for testing:
-#   RDP_FIREFOX_REF    branch or tag of github.com/braveantony/rdp-firefox to deploy (default: v3.10-share)
+#   RDP_FIREFOX_REF    branch or tag of github.com/braveantony/rdp-firefox to deploy (default: v3.10.1-share)
 #   RDP_FIREFOX_IMAGE  rdp-firefox image to run instead of the one in the manifests
 #   RDP_FIREFOX_RAW    where to fetch the manifests from (default: raw.githubusercontent.com)
 #   RDP_FIREFOX_NAMESPACE  namespace to deploy to (default: taroko)
@@ -58,7 +58,7 @@ main() {
     done
   fi
 
-  local ref=${RDP_FIREFOX_REF:-v3.10-share}
+  local ref=${RDP_FIREFOX_REF:-v3.10.1-share}
   local raw=${RDP_FIREFOX_RAW:-https://raw.githubusercontent.com/braveantony/rdp-firefox/$ref}
   local ns=${RDP_FIREFOX_NAMESPACE:-taroko} nodeport=${RDP_FIREFOX_NODEPORT:-} secret
   case "$nodeport" in

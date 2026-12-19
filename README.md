@@ -52,13 +52,13 @@ kubectl label node <節點名稱> app=taroko
 一行指令部署：
 
 ```bash
-kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=v3.10-share"
+kubectl apply -k "https://github.com/braveantony/rdp-firefox//manifests/workspace?ref=v3.10.1-share"
 ```
 
 這會在 `taroko` 建立存放帳號密碼的 Secret、NodePort Service `rdp-firefox`，和一個有三個 container 的 Deployment（負責建立 Pod 並讓它持續執行）。只要其中幾個工具時，不用 clone，寫一個小的 `kustomization.yaml` 列出要的工具，或執行 `install.sh` 加上 `--apps`，例如只要 Firefox 和 VSCodium：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10-share/install.sh | bash -s -- --mode workspace --apps vscode
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.1-share/install.sh | bash -s -- --mode workspace --apps vscode
 ```
 
 兩種做法見 [docs/workspace-mode.md 的「選擇要部署的工具」](docs/workspace-mode.md#選擇要部署的工具)。
