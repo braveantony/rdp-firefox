@@ -26,7 +26,7 @@
 ```bash
 kubectl get nodes                             # 找出節點名稱
 kubectl label node <節點名稱> app=taroko
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.1-share/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.2-share/install.sh | bash
 ```
 
 腳本用目前的 kubeconfig 部署到 namespace `taroko`（Kubernetes 裡用來分組資源的名稱空間，沒有就建立），等 Pod 啟動完成（第一次要下載約 1 GB），最後印出 Pod 所在節點的連線位址，例如 `192.168.61.12:30389`。用遠端桌面連線到這個位址，帳號 `k8suser`、密碼 `k8suser`。
@@ -152,7 +152,7 @@ kubectl apply -k my-rdp
 
 ```bash
 kubectl label node <節點名稱> role=desktop
-curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.1-share/install.sh | bash -s -- --node-label role=desktop --traffic-policy Cluster
+curl -fsSL https://raw.githubusercontent.com/braveantony/rdp-firefox/v3.10.2-share/install.sh | bash -s -- --node-label role=desktop --traffic-policy Cluster
 ```
 
 填錯時腳本會直接結束，不會部署。例如 `--node-label taroko`（少了 `=`）、`--node-label app=`（值是空的）、`--traffic-policy local`（大小寫不對）都會報錯。之後再執行 `install.sh` 時要帶同樣的選項，不帶就會改回預設的 `app=taroko` 和 `Local`。

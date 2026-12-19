@@ -26,7 +26,7 @@ spec:
                 operator: DoesNotExist
       containers:
       - name: desktop
-        image: ghcr.io/braveantony/rdp-firefox:3.10.1-share
+        image: ghcr.io/braveantony/rdp-firefox:3.10.2-share
         imagePullPolicy: Always
         # Runs as root: xrdp-sesman needs PAM and setuid to the login accounts.
         # Xorg, openbox and Firefox run as each account; the xrdp listener drops to user xrdp.
